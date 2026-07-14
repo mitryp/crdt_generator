@@ -1,0 +1,7 @@
+builders:
+  crdt_model_gen:
+    import: "package:crdt_model_gen/builder.dart"
+    builder_factories: ["crdtModelBuilder"]
+    build_extensions: { ".dart": [".crdt.dart"] }
+    auto_apply: dependents
+    build_to: source

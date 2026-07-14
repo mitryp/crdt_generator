@@ -1,0 +1,17 @@
+name: crdt_example
+description: Example usage of crdt_model and crdt_model_gen.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  crdt_model:
+    path: ../crdt_model
+
+dev_dependencies:
+  build_runner: ^2.4.0
+  crdt_model_gen:
+    path: ../crdt_model_gen
+  lints: ^6.1.0

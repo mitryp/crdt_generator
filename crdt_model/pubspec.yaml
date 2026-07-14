@@ -1,0 +1,18 @@
+name: crdt_model
+description: >-
+  Annotation-driven CRDT code generation for Dart.
+  Runtime library with HLC clocks, LWW registers, PN-Counters, and OR-Sets.
+version: 0.1.0
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  cbor: ^6.5.0
+  collection: ^1.19.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  test: ^1.25.0
+  glados: ^1.1.7
+  lints: ^6.1.0

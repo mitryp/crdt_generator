@@ -1,0 +1,25 @@
+name: crdt_model_gen
+description: >-
+  Code generator for crdt_model. Generates CRDT wrapper classes with
+  merge, CBOR serialization, and mutation support from annotated Dart classes.
+publish_to: none # Uses path dependency during development
+version: 0.1.0
+
+environment:
+  sdk: ^3.7.0
+
+dependencies:
+  analyzer: ">=8.0.0 <14.0.0"
+  build: ^4.0.0
+  code_builder: ^4.10.0
+  crdt_model:
+    path: ../crdt_model
+  dart_style: ^3.0.0
+  pub_semver: ^2.2.0
+  source_gen: ^4.0.0
+
+dev_dependencies:
+  build_runner: ^2.4.0
+  build_test: ^3.0.0
+  lints: ^6.1.0
+  test: ^1.25.0
