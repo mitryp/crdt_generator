@@ -165,6 +165,14 @@ void main() {
       expect(a.merge(b).updatedAt, ts2);
       expect(b.merge(a).updatedAt, ts2);
     });
+
+    test('hashCode agrees with == regardless of map insertion order', () {
+      const a = PnCounterField(increments: {'x': 1, 'y': 2});
+      const b = PnCounterField(increments: {'y': 2, 'x': 1});
+
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+    });
   });
 
   group('OrSetField', () {
@@ -299,6 +307,35 @@ void main() {
       // element is gone.
       expect(removed.lastChangedAt, ts1);
       expect(laterTs > ts1, isTrue);
+    });
+
+    test('remove advances lastChangedAt to the removal timestamp', () {
+      // The tombstone itself is the old add-token (ts1), so lastChangedAt
+      // must not regress to that: a remove at a later ts2 is a real change
+      // and has to be visible to "lastUpdatedAt > X" style sync queries.
+      const t1 = HlcTimestamp(1000, 0, 'a');
+      const t2 = HlcTimestamp(2000, 0, 'a');
+      const empty = OrSetField<String>();
+      final withDave = empty.add('Dave', t1);
+
+      final removed = withDave.remove('Dave', t2);
+
+      expect(removed.lastChangedAt, t2);
+      expect(removed.updatedAt, t2);
+    });
+
+    test('hashCode agrees with == regardless of map insertion order', () {
+      final a = OrSetField<String>({
+        'a': {ts1},
+        'b': {ts2},
+      });
+      final b = OrSetField<String>({
+        'b': {ts2},
+        'a': {ts1},
+      });
+
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
     });
   });
 }

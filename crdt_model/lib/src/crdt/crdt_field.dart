@@ -1,5 +1,11 @@
 import '../hlc/hlc_timestamp.dart';
 
+HlcTimestamp? _laterOf(HlcTimestamp? a, HlcTimestamp? b) {
+  if (a == null) return b;
+  if (b == null) return a;
+  return a > b ? a : b;
+}
+
 /// Base type for all CRDT fields.
 sealed class CrdtField<T> {
   T get value;
@@ -95,12 +101,6 @@ class PnCounterField extends CrdtField<int> {
     );
   }
 
-  static HlcTimestamp? _laterOf(HlcTimestamp? a, HlcTimestamp? b) {
-    if (a == null) return b;
-    if (b == null) return a;
-    return a > b ? a : b;
-  }
-
   static Map<String, int> _mergeMax(Map<String, int> a, Map<String, int> b) {
     final result = Map<String, int>.of(a);
     for (final entry in b.entries) {
@@ -122,8 +122,12 @@ class PnCounterField extends CrdtField<int> {
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAll(increments.entries.map((e) => Object.hash(e.key, e.value))),
-    Object.hashAll(decrements.entries.map((e) => Object.hash(e.key, e.value))),
+    Object.hashAllUnordered(
+      increments.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+    Object.hashAllUnordered(
+      decrements.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
     updatedAt,
   );
 
@@ -162,7 +166,18 @@ class OrSetField<T> extends CrdtField<Set<T>> {
   /// at least one token that is not in this set.
   final Set<HlcTimestamp> tombstones;
 
-  const OrSetField([this.elements = const {}, this.tombstones = const {}]);
+  /// Timestamp of the last add/remove, or `null` if never mutated.
+  ///
+  /// A tombstone is the *add*-token it kills, not the removal time, so this
+  /// is tracked separately: otherwise a record whose only change is a
+  /// removal would look untouched to "lastUpdatedAt > X" sync.
+  final HlcTimestamp? updatedAt;
+
+  const OrSetField([
+    this.elements = const {},
+    this.tombstones = const {},
+    this.updatedAt,
+  ]);
 
   @override
   Set<T> get value => {
@@ -175,16 +190,19 @@ class OrSetField<T> extends CrdtField<Set<T>> {
     final tokens = Set<HlcTimestamp>.of(newElements[element] ?? {});
     tokens.add(token);
     newElements[element] = tokens;
-    return OrSetField(newElements, tombstones);
+    return OrSetField(newElements, tombstones, token);
   }
 
   /// Tombstones every add-token currently observed for [element]. A
   /// concurrent add this replica hasn't seen yet is unaffected and will
   /// win once merged in.
-  OrSetField<T> remove(T element) {
+  OrSetField<T> remove(T element, [HlcTimestamp? ts]) {
     final observed = elements[element];
-    if (observed == null || observed.isEmpty) return this;
-    return OrSetField(elements, {...tombstones, ...observed});
+    final newTombstones =
+        (observed == null || observed.isEmpty)
+            ? tombstones
+            : {...tombstones, ...observed};
+    return OrSetField(elements, newTombstones, ts ?? updatedAt);
   }
 
   OrSetField<T> merge(OrSetField<T> other) {
@@ -200,13 +218,20 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       }
     }
 
-    return OrSetField(merged, {...tombstones, ...other.tombstones});
+    return OrSetField(
+      merged,
+      {...tombstones, ...other.tombstones},
+      _laterOf(updatedAt, other.updatedAt),
+    );
   }
 
   /// The latest add or remove timestamp observed by this field, or `null`
   /// if it has never been touched.
+  ///
+  /// Prefers the tracked [updatedAt]; falls back to scanning tokens for
+  /// data decoded from the old wire format, which didn't carry it.
   HlcTimestamp? get lastChangedAt {
-    HlcTimestamp? latest;
+    var latest = updatedAt;
     for (final tokens in elements.values) {
       for (final t in tokens) {
         if (latest == null || t > latest) latest = t;
@@ -223,16 +248,18 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       identical(this, other) ||
       other is OrSetField<T> &&
           _elementsEqual(elements, other.elements) &&
-          _tokensEqual(tombstones, other.tombstones);
+          _tokensEqual(tombstones, other.tombstones) &&
+          updatedAt == other.updatedAt;
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAll(
+    Object.hashAllUnordered(
       elements.entries.map(
         (e) => Object.hash(e.key, Object.hashAllUnordered(e.value)),
       ),
     ),
     Object.hashAllUnordered(tombstones),
+    updatedAt,
   );
 
   static bool _elementsEqual<T>(

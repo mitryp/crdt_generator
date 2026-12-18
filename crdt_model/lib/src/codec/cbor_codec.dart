@@ -102,6 +102,8 @@ CborValue _encodeOrSetField<T>(OrSetField<T> field) => CborMap({
   CborSmallInt(_fieldKeyTombstones): CborList(
     field.tombstones.map(encodeTimestamp).toList(),
   ),
+  if (field.updatedAt != null)
+    CborSmallInt(_fieldKeyTimestamp): encodeTimestamp(field.updatedAt!),
 });
 
 /// Decoded raw payload before type-specific reconstruction.
@@ -204,5 +206,9 @@ OrSetField<T> decodeOrSetField<T>(CborValue cborVal) {
           ? <HlcTimestamp>{}
           : (tombstonesRaw as CborList).map(decodeTimestamp).toSet();
 
-  return OrSetField(elements, tombstones);
+  // Absent on the old wire format, which didn't track this either.
+  final tsValue = map[CborSmallInt(_fieldKeyTimestamp)];
+  final updatedAt = tsValue == null ? null : decodeTimestamp(tsValue);
+
+  return OrSetField(elements, tombstones, updatedAt);
 }
