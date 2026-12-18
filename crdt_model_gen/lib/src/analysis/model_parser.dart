@@ -1,8 +1,10 @@
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/nullability_suffix.dart';
+import 'package:source_gen/source_gen.dart';
 
 import 'field_parser.dart';
 import 'model_descriptor.dart';
+import 'type_decoder.dart';
 import 'validator.dart';
 
 /// Parses a `@CrdtModel()` annotated class into a [ModelDescriptor].
@@ -19,6 +21,16 @@ ModelDescriptor parseModel(ClassElement classElement) {
   validateIdFields(idFields, classElement);
   final idField = idFields.first;
   validateIdFieldType(idField);
+
+  final idDecoderExpr = buildDecoderExpr(idField.type);
+  if (idDecoderExpr == null) {
+    throw InvalidGenerationSourceError(
+      '@CrdtId field "${idField.name!}" has unsupported type '
+      '"${idField.type.getDisplayString()}". Supported types: '
+      '$supportedTypesDescription.',
+      element: idField,
+    );
+  }
 
   // Parse remaining fields
   final crdtFields = <FieldDescriptor>[];
@@ -51,6 +63,7 @@ ModelDescriptor parseModel(ClassElement classElement) {
     className: classElement.name!,
     idFieldName: idField.name!,
     idFieldType: idField.type.getDisplayString(),
+    idDecoderExpr: idDecoderExpr,
     fields: crdtFields,
     ignoredFields: ignoredFields,
   );

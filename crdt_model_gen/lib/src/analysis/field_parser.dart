@@ -5,6 +5,7 @@ import 'package:crdt_model/crdt_model.dart';
 import 'package:source_gen/source_gen.dart';
 
 import 'model_descriptor.dart';
+import 'type_decoder.dart';
 
 final _lwwChecker = TypeChecker.typeNamed(Lww);
 final _pnCounterChecker = TypeChecker.typeNamed(PnCounter);
@@ -39,8 +40,16 @@ FieldDescriptor parseField(FieldElement field, int defaultIndex) {
   if (_orSetChecker.hasAnnotationOf(field)) {
     _validateOrSet(field, type);
     final index = _readIndex(_orSetChecker, field) ?? defaultIndex;
-    final elementType =
-        (type as InterfaceType).typeArguments.first.getDisplayString();
+    final elementDartType = (type as InterfaceType).typeArguments.first;
+    final elementType = elementDartType.getDisplayString();
+    final decoderExpr = buildDecoderExpr(elementDartType);
+    if (decoderExpr == null) {
+      throw InvalidGenerationSourceError(
+        '@orSet field "${field.name!}" has unsupported element type '
+        '"$elementType". Supported element types: $supportedTypesDescription.',
+        element: field,
+      );
+    }
     return FieldDescriptor(
       name: field.name!,
       dartType: dartType,
@@ -48,6 +57,7 @@ FieldDescriptor parseField(FieldElement field, int defaultIndex) {
       index: index,
       isNullable: isNullable,
       elementType: elementType,
+      decoderExpr: decoderExpr,
     );
   }
 
@@ -57,12 +67,22 @@ FieldDescriptor parseField(FieldElement field, int defaultIndex) {
           ? _readIndex(_lwwChecker, field) ?? defaultIndex
           : defaultIndex;
 
+  final decoderExpr = buildDecoderExpr(type);
+  if (decoderExpr == null) {
+    throw InvalidGenerationSourceError(
+      '@lww field "${field.name!}" has unsupported type "$dartType". '
+      'Supported types: $supportedTypesDescription.',
+      element: field,
+    );
+  }
+
   return FieldDescriptor(
     name: field.name!,
     dartType: dartType,
     kind: CrdtFieldKind.lww,
     index: index,
     isNullable: isNullable,
+    decoderExpr: decoderExpr,
   );
 }
 
