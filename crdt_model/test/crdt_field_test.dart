@@ -293,11 +293,7 @@ void main() {
     });
 
     test('lastChangedAt reflects a tombstone newer than any add', () {
-      final laterTs = HlcTimestamp(
-        ts2.logicalTimeUs + 1,
-        0,
-        ts2.nodeId,
-      );
+      final laterTs = HlcTimestamp(ts2.logicalTimeUs + 1, 0, ts2.nodeId);
       const empty = OrSetField<String>();
       final s = empty.add('x', ts1);
       final removed = s.remove('x');

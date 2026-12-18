@@ -295,10 +295,8 @@ class TaggedItem {
       },
     );
 
-    test(
-      'lastUpdatedAt considers PnCounter and OrSet fields',
-      () async {
-        final result = await generate('''
+    test('lastUpdatedAt considers PnCounter and OrSet fields', () async {
+      final result = await generate('''
 import 'package:crdt_model/crdt_model.dart';
 part 'input.crdt.dart';
 
@@ -325,10 +323,9 @@ class Item {
 }
 ''');
 
-        expect(result, contains('_count.updatedAt'));
-        expect(result, contains('_tags.lastChangedAt'));
-      },
-    );
+      expect(result, contains('_count.updatedAt'));
+      expect(result, contains('_tags.lastChangedAt'));
+    });
 
     test('error: abstract class', () async {
       expect(

@@ -218,11 +218,10 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       }
     }
 
-    return OrSetField(
-      merged,
-      {...tombstones, ...other.tombstones},
-      _laterOf(updatedAt, other.updatedAt),
-    );
+    return OrSetField(merged, {
+      ...tombstones,
+      ...other.tombstones,
+    }, _laterOf(updatedAt, other.updatedAt));
   }
 
   /// The latest add or remove timestamp observed by this field, or `null`

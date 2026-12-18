@@ -152,18 +152,21 @@ void main() {
       expect(decoded.updatedAt, ts);
     });
 
-    test('decodes PnCounter field without a timestamp key (old wire format)', () {
-      final oldFormatField = CborMap({
-        CborSmallInt(0): CborMap({
-          CborString('+'): CborMap({CborString('a'): const CborSmallInt(1)}),
-          CborString('-'): CborMap({}),
-        }),
-      });
+    test(
+      'decodes PnCounter field without a timestamp key (old wire format)',
+      () {
+        final oldFormatField = CborMap({
+          CborSmallInt(0): CborMap({
+            CborString('+'): CborMap({CborString('a'): const CborSmallInt(1)}),
+            CborString('-'): CborMap({}),
+          }),
+        });
 
-      final decoded = decodePnCounterField(oldFormatField);
-      expect(decoded.updatedAt, isNull);
-      expect(decoded.increments['a'], 1);
-    });
+        final decoded = decodePnCounterField(oldFormatField);
+        expect(decoded.updatedAt, isNull);
+        expect(decoded.increments['a'], 1);
+      },
+    );
 
     test('unknown fields are preserved', () {
       const ts = HlcTimestamp(1000, 0, 'a');
