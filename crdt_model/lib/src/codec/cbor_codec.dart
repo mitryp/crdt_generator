@@ -151,9 +151,17 @@ DecodedPayload decodePayload(Uint8List bytes) {
 }
 
 /// Decodes an LWW field from a CBOR map.
-LwwField<T> decodeLwwField<T>(CborValue cbor) {
+///
+/// [decodeValue] decodes the stored value; if omitted, it falls back to
+/// [decodeDartValue], which only supports scalar `T`s. The generator always
+/// passes an explicit decoder, built from the field's static type, so that
+/// collection-typed fields (`List<String>`, `Map<String, int>`, …) decode
+/// correctly.
+LwwField<T> decodeLwwField<T>(CborValue cbor, [ValueDecoder<T>? decodeValue]) {
   final map = cbor as CborMap;
-  final value = decodeDartValue<T>(map[CborSmallInt(_fieldKeyValue)]!);
+  final raw = map[CborSmallInt(_fieldKeyValue)]!;
+  final value =
+      decodeValue != null ? decodeValue(raw) : decodeDartValue<T>(raw);
   final ts = decodeTimestamp(map[CborSmallInt(_fieldKeyTimestamp)]!);
   return LwwField(value, ts);
 }
@@ -187,13 +195,22 @@ PnCounterField decodePnCounterField(CborValue cborVal) {
 }
 
 /// Decodes an OR-Set field from a CBOR map.
-OrSetField<T> decodeOrSetField<T>(CborValue cborVal) {
+///
+/// [decodeElement] decodes each set element; if omitted, it falls back to
+/// [decodeDartValue], which only supports scalar `T`s. The generator always
+/// passes an explicit decoder, built from the field's static element type,
+/// so that collection-typed elements decode correctly.
+OrSetField<T> decodeOrSetField<T>(
+  CborValue cborVal, [
+  ValueDecoder<T>? decodeElement,
+]) {
   final map = cborVal as CborMap;
   final valueMap = map[CborSmallInt(_fieldKeyValue)]! as CborMap;
+  final decode = decodeElement ?? decodeDartValue<T>;
 
   final elements = <T, Set<HlcTimestamp>>{};
   for (final entry in valueMap.entries) {
-    final key = decodeDartValue<T>(entry.key);
+    final key = decode(entry.key);
     final tokens =
         (entry.value as CborList).map((e) => decodeTimestamp(e)).toSet();
     elements[key] = tokens;
