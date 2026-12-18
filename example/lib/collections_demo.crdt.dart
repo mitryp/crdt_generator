@@ -12,6 +12,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
   final LwwField<Map<String, int>> _counts;
   final LwwField<List<String>?> _maybeTags;
   final LwwField<List<List<int>>> _matrix;
+  final LwwField<DateTime?> _reminderAt;
+  final LwwField<Duration?> _snooze;
   final LwwField<bool> _deleted;
   final Map<int, CborValue> _unknownFields;
 
@@ -24,11 +26,15 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     required LwwField<Map<String, int>> counts,
     required LwwField<List<String>?> maybeTags,
     required LwwField<List<List<int>>> matrix,
+    required LwwField<DateTime?> reminderAt,
+    required LwwField<Duration?> snooze,
     required LwwField<bool> deleted,
   }) : _tags = tags,
        _counts = counts,
        _maybeTags = maybeTags,
        _matrix = matrix,
+       _reminderAt = reminderAt,
+       _snooze = snooze,
        _deleted = deleted,
        _unknownFields = const {};
 
@@ -38,12 +44,16 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     required LwwField<Map<String, int>> counts,
     required LwwField<List<String>?> maybeTags,
     required LwwField<List<List<int>>> matrix,
+    required LwwField<DateTime?> reminderAt,
+    required LwwField<Duration?> snooze,
     required LwwField<bool> deleted,
     required Map<int, CborValue> unknownFields,
   }) : _tags = tags,
        _counts = counts,
        _maybeTags = maybeTags,
        _matrix = matrix,
+       _reminderAt = reminderAt,
+       _snooze = snooze,
        _deleted = deleted,
        _unknownFields = unknownFields;
 
@@ -51,11 +61,15 @@ class $CrdtCollectionsDemo implements CrdtRecord {
   Map<String, int> get counts => _counts.value;
   List<String>? get maybeTags => _maybeTags.value;
   List<List<int>> get matrix => _matrix.value;
+  DateTime? get reminderAt => _reminderAt.value;
+  Duration? get snooze => _snooze.value;
 
   LwwField<List<String>> get tagsField => _tags;
   LwwField<Map<String, int>> get countsField => _counts;
   LwwField<List<String>?> get maybeTagsField => _maybeTags;
   LwwField<List<List<int>>> get matrixField => _matrix;
+  LwwField<DateTime?> get reminderAtField => _reminderAt;
+  LwwField<Duration?> get snoozeField => _snooze;
 
   @override
   bool get isDeleted => _deleted.value;
@@ -69,6 +83,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     counts: counts,
     maybeTags: maybeTags,
     matrix: matrix,
+    reminderAt: reminderAt,
+    snooze: snooze,
   );
 
   @override
@@ -77,6 +93,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     1: _counts,
     2: _maybeTags,
     3: _matrix,
+    4: _reminderAt,
+    5: _snooze,
   };
 
   @override
@@ -86,10 +104,12 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     if (_counts.updatedAt > latest) latest = _counts.updatedAt;
     if (_maybeTags.updatedAt > latest) latest = _maybeTags.updatedAt;
     if (_matrix.updatedAt > latest) latest = _matrix.updatedAt;
+    if (_reminderAt.updatedAt > latest) latest = _reminderAt.updatedAt;
+    if (_snooze.updatedAt > latest) latest = _snooze.updatedAt;
     return latest;
   }
 
-  static const _schemaHash = 1358720747;
+  static const _schemaHash = 4098799002;
 
   @override
   Uint8List toCbor() => encodeRecord(
@@ -108,6 +128,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
       1,
       2,
       3,
+      4,
+      5,
       -1, // deleted field
     };
     final unknownFields = <int, CborValue>{};
@@ -135,6 +157,14 @@ class $CrdtCollectionsDemo implements CrdtRecord {
         payload.fields[3]!,
         (v) => decodeList(v, (v) => decodeList(v, decodeInt)),
       ),
+      reminderAt: decodeLwwField<DateTime?>(
+        payload.fields[4]!,
+        (v) => decodeNullable(v, decodeDateTimeValue),
+      ),
+      snooze: decodeLwwField<Duration?>(
+        payload.fields[5]!,
+        (v) => decodeNullable(v, decodeDurationValue),
+      ),
       deleted: decodeLwwField<bool>(payload.fields[-1]!, decodeBool),
       unknownFields: unknownFields,
     );
@@ -148,6 +178,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
       counts: _counts.merge(other._counts),
       maybeTags: _maybeTags.merge(other._maybeTags),
       matrix: _matrix.merge(other._matrix),
+      reminderAt: _reminderAt.merge(other._reminderAt),
+      snooze: _snooze.merge(other._snooze),
       deleted: _deleted.merge(other._deleted),
     );
   }
@@ -160,6 +192,8 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     sb.writeln('  counts: $counts (${_counts.updatedAt})');
     sb.writeln('  maybeTags: $maybeTags (${_maybeTags.updatedAt})');
     sb.writeln('  matrix: $matrix (${_matrix.updatedAt})');
+    sb.writeln('  reminderAt: $reminderAt (${_reminderAt.updatedAt})');
+    sb.writeln('  snooze: $snooze (${_snooze.updatedAt})');
     sb.writeln('}');
     return sb.toString();
   }
@@ -210,6 +244,28 @@ class $CrdtCollectionsDemo implements CrdtRecord {
         ),
       );
     }
+    if (_reminderAt != other._reminderAt) {
+      final merged = _reminderAt.merge(other._reminderAt);
+      diffs.add(
+        FieldDiff(
+          fieldName: 'reminderAt',
+          localValue: reminderAt,
+          remoteValue: other.reminderAt,
+          resolution: merged == _reminderAt ? 'local' : 'remote',
+        ),
+      );
+    }
+    if (_snooze != other._snooze) {
+      final merged = _snooze.merge(other._snooze);
+      diffs.add(
+        FieldDiff(
+          fieldName: 'snooze',
+          localValue: snooze,
+          remoteValue: other.snooze,
+          resolution: merged == _snooze ? 'local' : 'remote',
+        ),
+      );
+    }
     if (_deleted != other._deleted) {
       final merged = _deleted.merge(other._deleted);
       diffs.add(
@@ -233,15 +289,25 @@ class $CrdtCollectionsDemo implements CrdtRecord {
           _counts == other._counts &&
           _maybeTags == other._maybeTags &&
           _matrix == other._matrix &&
+          _reminderAt == other._reminderAt &&
+          _snooze == other._snooze &&
           _deleted == other._deleted;
 
   @override
-  int get hashCode =>
-      Object.hash(id, _tags, _counts, _maybeTags, _matrix, _deleted);
+  int get hashCode => Object.hash(
+    id,
+    _tags,
+    _counts,
+    _maybeTags,
+    _matrix,
+    _reminderAt,
+    _snooze,
+    _deleted,
+  );
 
   @override
   String toString() {
-    return '\$CrdtCollectionsDemo(id: $id, tags: $tags, counts: $counts, maybeTags: $maybeTags, matrix: $matrix, isDeleted: $isDeleted)';
+    return '\$CrdtCollectionsDemo(id: $id, tags: $tags, counts: $counts, maybeTags: $maybeTags, matrix: $matrix, reminderAt: $reminderAt, snooze: $snooze, isDeleted: $isDeleted)';
   }
 }
 
@@ -251,6 +317,8 @@ class _$CrdtCollectionsDemoMutator {
   LwwField<Map<String, int>> _counts;
   LwwField<List<String>?> _maybeTags;
   LwwField<List<List<int>>> _matrix;
+  LwwField<DateTime?> _reminderAt;
+  LwwField<Duration?> _snooze;
 
   _$CrdtCollectionsDemoMutator(
     this._ts, {
@@ -258,10 +326,14 @@ class _$CrdtCollectionsDemoMutator {
     required LwwField<Map<String, int>> counts,
     required LwwField<List<String>?> maybeTags,
     required LwwField<List<List<int>>> matrix,
+    required LwwField<DateTime?> reminderAt,
+    required LwwField<Duration?> snooze,
   }) : _tags = tags,
        _counts = counts,
        _maybeTags = maybeTags,
-       _matrix = matrix;
+       _matrix = matrix,
+       _reminderAt = reminderAt,
+       _snooze = snooze;
 
   set tags(List<String> value) {
     _tags = _tags.withValue(value, _ts);
@@ -286,6 +358,18 @@ class _$CrdtCollectionsDemoMutator {
   }
 
   List<List<int>> get matrix => _matrix.value;
+
+  set reminderAt(DateTime? value) {
+    _reminderAt = _reminderAt.withValue(value, _ts);
+  }
+
+  DateTime? get reminderAt => _reminderAt.value;
+
+  set snooze(Duration? value) {
+    _snooze = _snooze.withValue(value, _ts);
+  }
+
+  Duration? get snooze => _snooze.value;
 }
 
 extension $CrdtCollectionsDemoFactory on $CrdtCollectionsDemo {
@@ -296,6 +380,8 @@ extension $CrdtCollectionsDemoFactory on $CrdtCollectionsDemo {
     required Map<String, int> counts,
     List<String>? maybeTags,
     required List<List<int>> matrix,
+    DateTime? reminderAt,
+    Duration? snooze,
   }) {
     final ts = ctx.tick();
     return $CrdtCollectionsDemo._(
@@ -304,6 +390,8 @@ extension $CrdtCollectionsDemoFactory on $CrdtCollectionsDemo {
       counts: LwwField(counts, ts),
       maybeTags: LwwField(maybeTags, ts),
       matrix: LwwField(matrix, ts),
+      reminderAt: LwwField(reminderAt, ts),
+      snooze: LwwField(snooze, ts),
       deleted: LwwField(false, ts),
     );
   }
@@ -321,6 +409,8 @@ extension $CrdtCollectionsDemoMutation on CrdtContext {
       counts: record._counts,
       maybeTags: record._maybeTags,
       matrix: record._matrix,
+      reminderAt: record._reminderAt,
+      snooze: record._snooze,
     );
     fn(mutator);
     return $CrdtCollectionsDemo._(
@@ -329,6 +419,8 @@ extension $CrdtCollectionsDemoMutation on CrdtContext {
       counts: mutator._counts,
       maybeTags: mutator._maybeTags,
       matrix: mutator._matrix,
+      reminderAt: mutator._reminderAt,
+      snooze: mutator._snooze,
       deleted: record._deleted,
     );
   }
@@ -341,6 +433,8 @@ extension $CrdtCollectionsDemoMutation on CrdtContext {
       counts: record._counts,
       maybeTags: record._maybeTags,
       matrix: record._matrix,
+      reminderAt: record._reminderAt,
+      snooze: record._snooze,
       deleted: LwwField(true, ts),
     );
   }

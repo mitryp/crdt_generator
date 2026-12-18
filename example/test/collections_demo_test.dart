@@ -49,6 +49,52 @@ void main() {
     expect(decoded.hashCode, original.hashCode);
   });
 
+  test('@lww DateTime? and Duration? fields round-trip through CBOR', () {
+    // Local, not UTC: the wire format only carries the epoch instant, and
+    // DateTime.== also checks isUtc, so a .utc() value would decode unequal.
+    final reminderAt = DateTime(2024, 3, 1, 9, 30);
+    const snooze = Duration(minutes: 15);
+
+    final original = $CrdtCollectionsDemoFactory.create(
+      ctx,
+      id: 'demo-reminder',
+      tags: [],
+      counts: {},
+      maybeTags: null,
+      matrix: [],
+      reminderAt: reminderAt,
+      snooze: snooze,
+    );
+
+    final decoded = $CrdtCollectionsDemo.fromCbor(original.toCbor());
+
+    expect(decoded.reminderAt, isA<DateTime>());
+    expect(decoded.reminderAt, reminderAt);
+
+    expect(decoded.snooze, isA<Duration>());
+    expect(decoded.snooze, snooze);
+
+    expect(decoded, original);
+  });
+
+  test('null DateTime? and Duration? fields round-trip too', () {
+    final original = $CrdtCollectionsDemoFactory.create(
+      ctx,
+      id: 'demo-no-reminder',
+      tags: [],
+      counts: {},
+      maybeTags: null,
+      matrix: [],
+      reminderAt: null,
+      snooze: null,
+    );
+
+    final decoded = $CrdtCollectionsDemo.fromCbor(original.toCbor());
+
+    expect(decoded.reminderAt, isNull);
+    expect(decoded.snooze, isNull);
+  });
+
   test('a non-null maybeTags round-trips too', () {
     final original = $CrdtCollectionsDemoFactory.create(
       ctx,

@@ -22,11 +22,19 @@ class CollectionsDemo {
   @lww
   final List<List<int>> matrix;
 
+  @lww
+  final DateTime? reminderAt;
+
+  @lww
+  final Duration? snooze;
+
   CollectionsDemo({
     required this.id,
     required this.tags,
     required this.counts,
     required this.maybeTags,
     required this.matrix,
+    required this.reminderAt,
+    required this.snooze,
   });
 }
