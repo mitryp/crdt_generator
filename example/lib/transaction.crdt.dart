@@ -370,7 +370,7 @@ class _OrSetProxy<T> {
   }
 
   void remove(T element) {
-    _set(_get().remove(element));
+    _set(_get().remove(element, _ts));
   }
 
   void addAll(Iterable<T> elements) {
