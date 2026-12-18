@@ -24,22 +24,25 @@ void main() {
       final payload = decodePayload(bytes);
       expect(payload.version, 1);
       expect(payload.schemaHash, 12345);
-      expect(decodeDartValue<String>(payload.id), 'test-id');
+      expect(decodeString(payload.id), 'test-id');
 
-      final f0 = decodeLwwField<String>(payload.fields[0]!);
+      final f0 = decodeLwwField<String>(payload.fields[0]!, decodeString);
       expect(f0.value, 'hello');
       expect(f0.updatedAt, ts);
 
-      final f1 = decodeLwwField<double>(payload.fields[1]!);
+      final f1 = decodeLwwField<double>(payload.fields[1]!, decodeDouble);
       expect(f1.value, 3.14);
 
-      final f2 = decodeLwwField<int>(payload.fields[2]!);
+      final f2 = decodeLwwField<int>(payload.fields[2]!, decodeInt);
       expect(f2.value, 42);
 
-      final f3 = decodeLwwField<bool>(payload.fields[3]!);
+      final f3 = decodeLwwField<bool>(payload.fields[3]!, decodeBool);
       expect(f3.value, true);
 
-      final deletedField = decodeLwwField<bool>(payload.fields[-1]!);
+      final deletedField = decodeLwwField<bool>(
+        payload.fields[-1]!,
+        decodeBool,
+      );
       expect(deletedField.value, false);
     });
 
@@ -86,7 +89,10 @@ void main() {
       );
 
       final payload = decodePayload(bytes);
-      final decoded = decodeOrSetField<String>(payload.fields[0]!);
+      final decoded = decodeOrSetField<String>(
+        payload.fields[0]!,
+        decodeString,
+      );
       expect(decoded.value, {'x', 'y'});
       expect(decoded.elements['x']!.length, 2);
       expect(decoded.elements['y']!.length, 1);
@@ -110,7 +116,10 @@ void main() {
       );
 
       final payload = decodePayload(bytes);
-      final decoded = decodeOrSetField<String>(payload.fields[0]!);
+      final decoded = decodeOrSetField<String>(
+        payload.fields[0]!,
+        decodeString,
+      );
 
       expect(decoded.value, {'y'});
       expect(decoded.tombstones, contains(ts1));
@@ -129,7 +138,7 @@ void main() {
         }),
       });
 
-      final decoded = decodeOrSetField<String>(oldFormatField);
+      final decoded = decodeOrSetField<String>(oldFormatField, decodeString);
       expect(decoded.value, {'x'});
       expect(decoded.tombstones, isEmpty);
     });
@@ -213,9 +222,80 @@ void main() {
       );
 
       final payload = decodePayload(bytes);
-      final decoded = decodeLwwField<String?>(payload.fields[0]!);
+      final decoded = decodeLwwField<String?>(
+        payload.fields[0]!,
+        (v) => decodeNullable(v, decodeString),
+      );
       expect(decoded.value, isNull);
       expect(decoded.updatedAt, ts);
+    });
+
+    group('malformed payloads throw FormatException, not a TypeError', () {
+      test('root is not a CBOR map', () {
+        final bytes = Uint8List.fromList(cbor.encode(CborString('oops')));
+        expect(() => decodePayload(bytes), throwsFormatException);
+      });
+
+      test('fields entry is missing', () {
+        final bytes = Uint8List.fromList(
+          cbor.encode(
+            CborMap({
+              const CborSmallInt(0): const CborSmallInt(1),
+              const CborSmallInt(2): CborString('id'),
+              // no key 3 (fields)
+            }),
+          ),
+        );
+        expect(() => decodePayload(bytes), throwsFormatException);
+      });
+
+      test('fields entry has the wrong type', () {
+        final bytes = Uint8List.fromList(
+          cbor.encode(
+            CborMap({
+              const CborSmallInt(0): const CborSmallInt(1),
+              const CborSmallInt(2): CborString('id'),
+              const CborSmallInt(3): CborString('not a map'),
+            }),
+          ),
+        );
+        expect(() => decodePayload(bytes), throwsFormatException);
+      });
+
+      test('a field key is not a CBOR int', () {
+        final bytes = Uint8List.fromList(
+          cbor.encode(
+            CborMap({
+              const CborSmallInt(0): const CborSmallInt(1),
+              const CborSmallInt(2): CborString('id'),
+              const CborSmallInt(3): CborMap({
+                CborString('not-an-int-key'): CborString('value'),
+              }),
+            }),
+          ),
+        );
+        expect(() => decodePayload(bytes), throwsFormatException);
+      });
+
+      test('decodeLwwField given a non-map value', () {
+        expect(
+          () => decodeLwwField<String>(
+            CborString('not a field map'),
+            decodeString,
+          ),
+          throwsFormatException,
+        );
+      });
+
+      test('decodeOrSetField given a value entry that is not a map', () {
+        final malformed = CborMap({
+          const CborSmallInt(0): CborString('not a map'),
+        });
+        expect(
+          () => decodeOrSetField<String>(malformed, decodeString),
+          throwsFormatException,
+        );
+      });
     });
   });
 }

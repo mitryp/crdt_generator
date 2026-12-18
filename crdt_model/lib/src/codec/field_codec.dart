@@ -9,139 +9,138 @@ import '../hlc/hlc_timestamp.dart';
 /// The generator builds one of these per field from the field's static Dart
 /// type (see `crdt_model_gen`'s `type_decoder.dart`) and passes it to
 /// [decodeLwwField]/[decodeOrSetField], because `T` alone can't rebuild a
-/// generic collection once CBOR has erased it — see [decodeDartValue].
+/// generic collection once CBOR has erased it.
 typedef ValueDecoder<T> = T Function(CborValue cbor);
 
+/// Throws a [FormatException] naming the expected CBOR kind, the Dart type
+/// being decoded, and the actual runtime type found.
+Never _unexpectedCbor(String expectedKind, String dartType, CborValue cbor) =>
+    throw FormatException(
+      'Expected a CBOR $expectedKind for $dartType, got ${cbor.runtimeType}',
+    );
+
 /// Encodes an [HlcTimestamp] as a CBOR array `[logicalTimeUs, counter, nodeId]`.
-CborValue encodeTimestamp(HlcTimestamp ts) => CborList([
-  CborSmallInt(ts.logicalTimeUs),
-  CborSmallInt(ts.counter),
-  CborString(ts.nodeId),
-]);
+CborValue encodeTimestamp(HlcTimestamp ts) => switch (ts) {
+  HlcTimestamp(:final logicalTimeUs, :final counter, :final nodeId) => CborList(
+    [CborSmallInt(logicalTimeUs), CborSmallInt(counter), CborString(nodeId)],
+  ),
+};
 
 /// Decodes an [HlcTimestamp] from a CBOR list `[logicalTimeUs, counter, nodeId]`.
-HlcTimestamp decodeTimestamp(CborValue cbor) {
-  final list = (cbor as CborList).toList();
-  return HlcTimestamp(
-    (list[0] as CborInt).toInt(),
-    (list[1] as CborInt).toInt(),
-    (list[2] as CborString).toString(),
-  );
-}
+HlcTimestamp decodeTimestamp(CborValue cbor) => switch (cbor) {
+  [CborInt time, CborInt counter, CborString node] => HlcTimestamp(
+    time.toInt(),
+    counter.toInt(),
+    node.toString(),
+  ),
+  _ => _unexpectedCbor(
+    '3-element [int, int, string] list',
+    'HlcTimestamp',
+    cbor,
+  ),
+};
 
 /// Encodes a Dart value to CBOR.
-CborValue encodeDartValue(Object? value) {
-  if (value == null) return const CborNull();
-  if (value is int) return CborSmallInt(value);
-  if (value is double) return CborFloat(value);
-  if (value is String) return CborString(value);
-  if (value is bool) return CborBool(value);
-  if (value is DateTime) return CborSmallInt(value.microsecondsSinceEpoch);
-  if (value is Duration) return CborSmallInt(value.inMicroseconds);
-  if (value is Uint8List) return CborBytes(value);
-  if (value is List) return CborList(value.map(encodeDartValue).toList());
-  if (value is Set) {
-    return CborList(value.map((e) => encodeDartValue(e as Object?)).toList());
-  }
-  if (value is Map) {
-    return CborMap({
-      for (final entry in value.entries)
-        encodeDartValue(entry.key as Object?): encodeDartValue(
-          entry.value as Object?,
-        ),
-    });
-  }
-  throw ArgumentError('Cannot encode ${value.runtimeType} to CBOR');
-}
+CborValue encodeDartValue(Object? value) => switch (value) {
+  null => const CborNull(),
+  int v => CborSmallInt(v),
+  double v => CborFloat(v),
+  String v => CborString(v),
+  bool v => CborBool(v),
+  DateTime v => CborSmallInt(v.microsecondsSinceEpoch),
+  Duration v => CborSmallInt(v.inMicroseconds),
+  // Must come before Iterable: Uint8List is a List<int>, and we want bytes
+  // encoded as CborBytes, not a CborList of small ints.
+  Uint8List v => CborBytes(v),
+  Iterable v => CborList([for (final e in v) encodeDartValue(e)]),
+  Map v => CborMap({
+    for (final MapEntry(:key, :value) in v.entries)
+      encodeDartValue(key): encodeDartValue(value),
+  }),
+  _ => throw ArgumentError('Cannot encode ${value.runtimeType} to CBOR'),
+};
 
 // --- Primitive decoders -----------------------------------------------
 //
-// Each decodes one CBOR scalar kind. [decodeDartValue] uses these directly;
-// the generator composes them (or wraps them via [decodeNullable],
-// [decodeList], [decodeSet], [decodeMap]) into the per-field decoder it
-// emits for collection and nullable types.
+// Each decodes one CBOR scalar kind. The generator composes them (or wraps
+// them via [decodeNullable], [decodeList], [decodeSet], [decodeMap]) into
+// the per-field decoder it emits for every `@lww`/`@orSet` field.
 
 /// Decodes a CBOR integer to [int].
-int decodeInt(CborValue cbor) => (cbor as CborInt).toInt();
+int decodeInt(CborValue cbor) => switch (cbor) {
+  CborInt v => v.toInt(),
+  _ => _unexpectedCbor('int', 'int', cbor),
+};
 
 /// Decodes a CBOR integer or float to [double].
-double decodeDouble(CborValue cbor) =>
-    cbor is CborInt ? cbor.toInt().toDouble() : (cbor as CborFloat).value;
+double decodeDouble(CborValue cbor) => switch (cbor) {
+  CborFloat v => v.value,
+  CborInt v => v.toInt().toDouble(),
+  _ => _unexpectedCbor('float or int', 'double', cbor),
+};
 
 /// Decodes a CBOR string to [String].
-String decodeString(CborValue cbor) => (cbor as CborString).toString();
+String decodeString(CborValue cbor) => switch (cbor) {
+  CborString v => v.toString(),
+  _ => _unexpectedCbor('string', 'String', cbor),
+};
 
 /// Decodes a CBOR boolean to [bool].
-bool decodeBool(CborValue cbor) => (cbor as CborBool).value;
+bool decodeBool(CborValue cbor) => switch (cbor) {
+  CborBool v => v.value,
+  _ => _unexpectedCbor('bool', 'bool', cbor),
+};
 
 /// Decodes a [DateTime] encoded as CBOR microseconds-since-epoch.
-DateTime decodeDateTimeValue(CborValue cbor) =>
-    DateTime.fromMicrosecondsSinceEpoch((cbor as CborInt).toInt());
+DateTime decodeDateTimeValue(CborValue cbor) => switch (cbor) {
+  CborInt v => DateTime.fromMicrosecondsSinceEpoch(v.toInt()),
+  _ => _unexpectedCbor('int', 'DateTime', cbor),
+};
 
 /// Decodes a [Duration] encoded as CBOR microseconds.
-Duration decodeDurationValue(CborValue cbor) =>
-    Duration(microseconds: (cbor as CborInt).toInt());
+Duration decodeDurationValue(CborValue cbor) => switch (cbor) {
+  CborInt v => Duration(microseconds: v.toInt()),
+  _ => _unexpectedCbor('int', 'Duration', cbor),
+};
 
 /// Decodes a CBOR byte string to [Uint8List].
-Uint8List decodeBytesValue(CborValue cbor) =>
-    Uint8List.fromList((cbor as CborBytes).bytes);
+Uint8List decodeBytesValue(CborValue cbor) => switch (cbor) {
+  CborBytes v => Uint8List.fromList(v.bytes),
+  _ => _unexpectedCbor('bytes', 'Uint8List', cbor),
+};
 
 // --- Collection combinators ---------------------------------------------
 
 /// Decodes a possibly-null value: CBOR null decodes to `null`, anything else
 /// is handed to [decode].
-T? decodeNullable<T>(CborValue cbor, ValueDecoder<T> decode) =>
-    cbor is CborNull ? null : decode(cbor);
+T? decodeNullable<T>(CborValue cbor, ValueDecoder<T> decode) => switch (cbor) {
+  CborNull() => null,
+  _ => decode(cbor),
+};
 
 /// Decodes a CBOR array into a `List<E>`, decoding each element with
 /// [decodeElement].
 List<E> decodeList<E>(CborValue cbor, ValueDecoder<E> decodeElement) =>
-    (cbor as CborList).map(decodeElement).toList();
+    switch (cbor) {
+      CborList v => v.map(decodeElement).toList(),
+      _ => _unexpectedCbor('array', 'List<$E>', cbor),
+    };
 
 /// Decodes a CBOR array into a `Set<E>`, decoding each element with
 /// [decodeElement].
 Set<E> decodeSet<E>(CborValue cbor, ValueDecoder<E> decodeElement) =>
-    (cbor as CborList).map(decodeElement).toSet();
+    switch (cbor) {
+      CborList v => v.map(decodeElement).toSet(),
+      _ => _unexpectedCbor('array', 'Set<$E>', cbor),
+    };
 
 /// Decodes a CBOR map with string keys into a `Map<String, V>`, decoding
 /// each value with [decodeValue].
-Map<String, V> decodeMap<V>(CborValue cbor, ValueDecoder<V> decodeValue) => {
-  for (final entry in (cbor as CborMap).entries)
-    decodeString(entry.key): decodeValue(entry.value),
-};
-
-/// Decodes a CBOR value to the expected Dart type [T] from a runtime type
-/// argument alone.
-///
-/// This only works for scalars — [int], [double], [String], [bool],
-/// [DateTime], [Duration], [Uint8List] — and their nullable variants,
-/// because `T` is erased at runtime: given `T = List<String>`, there is no
-/// way to tell that the elements of the decoded `List<CborValue>` should
-/// become [String]s rather than, say, `int`s. Decoding a generic collection
-/// needs an explicit element decoder instead: use [decodeList], [decodeSet]
-/// or [decodeMap], or call [decodeLwwField]/[decodeOrSetField] with a
-/// `ValueDecoder`. The generator does this automatically for `@lww`/`@orSet`
-/// fields typed as collections.
-T decodeDartValue<T>(CborValue cbor) {
-  if (cbor is CborNull) return null as T;
-  if (cbor is CborInt) {
-    if (T == int) return cbor.toInt() as T;
-    if (T == double) return cbor.toInt().toDouble() as T;
-    if (T == DateTime) return decodeDateTimeValue(cbor) as T;
-    if (T == Duration) return decodeDurationValue(cbor) as T;
-    return cbor.toInt() as T;
-  }
-  if (cbor is CborFloat) return cbor.value as T;
-  if (cbor is CborString) return cbor.toString() as T;
-  if (cbor is CborBool) return cbor.value as T;
-  if (cbor is CborBytes) return decodeBytesValue(cbor) as T;
-  if (cbor is CborList || cbor is CborMap) {
-    throw ArgumentError(
-      'decodeDartValue<$T> cannot rebuild a typed collection from a '
-      'runtime type argument alone (it is erased by the time this runs). '
-      'Use decodeList/decodeSet/decodeMap with an explicit element decoder, '
-      'or pass a ValueDecoder to decodeLwwField/decodeOrSetField.',
-    );
-  }
-  throw ArgumentError('Cannot decode ${cbor.runtimeType} to $T');
-}
+Map<String, V> decodeMap<V>(CborValue cbor, ValueDecoder<V> decodeValue) =>
+    switch (cbor) {
+      CborMap v => {
+        for (final MapEntry(:key, :value) in v.entries)
+          decodeString(key): decodeValue(value),
+      },
+      _ => _unexpectedCbor('map', 'Map<String, $V>', cbor),
+    };

@@ -3,11 +3,6 @@ import 'package:test/test.dart';
 
 void main() {
   group('typed collection decoding', () {
-    test('decodeDartValue cannot rebuild a typed collection from T alone', () {
-      final encoded = encodeDartValue(<String>['a', 'b']);
-      expect(() => decodeDartValue<List<String>>(encoded), throwsArgumentError);
-    });
-
     test('decodeList rebuilds a List<String> with the right static type', () {
       final encoded = encodeDartValue(<String>['a', 'b']);
       final decoded = decodeList(encoded, decodeString);
@@ -104,8 +99,8 @@ void main() {
       () {
         // OR-set elements must be scalar (the generator rejects collection
         // element types at build time, since Set/Map membership relies on
-        // the element's own ==/hashCode); this only exercises the optional
-        // decoder parameter on a supported, scalar element type.
+        // the element's own ==/hashCode); this only exercises an explicit
+        // decoder on a supported, scalar element type.
         const ts1 = HlcTimestamp(100, 0, 'a');
         final orSet = OrSetField<int>({
           42: {ts1},
@@ -123,26 +118,6 @@ void main() {
         final payload = decodePayload(bytes);
         final decoded = decodeOrSetField<int>(payload.fields[0]!, decodeInt);
         expect(decoded.value, {42});
-      },
-    );
-
-    test(
-      'decodeLwwField falls back to decodeDartValue for scalar T with no decoder',
-      () {
-        const ts = HlcTimestamp(1, 0, 'node-a');
-        final fields = <int, CrdtField<Object?>>{0: LwwField<String>('x', ts)};
-        const deleted = LwwField<bool>(false, ts);
-
-        final bytes = encodeRecord(
-          schemaHash: 1,
-          id: 'id',
-          fields: fields,
-          deletedField: deleted,
-        );
-
-        final payload = decodePayload(bytes);
-        final decoded = decodeLwwField<String>(payload.fields[0]!);
-        expect(decoded.value, 'x');
       },
     );
   });
