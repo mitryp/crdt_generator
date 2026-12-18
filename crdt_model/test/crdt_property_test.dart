@@ -115,6 +115,35 @@ void main() {
     ).test('associativity', (a, b, c) {
       expect(a.merge(b).merge(c), equals(a.merge(b.merge(c))));
     });
+
+    Glados(any.orSetFieldString).test(
+      'remove-then-merge with a stale replica never resurrects',
+      (a) {
+        for (final item in a.value) {
+          final stale = a;
+          final removed = a.remove(item);
+          final merged = removed.merge(stale);
+          expect(merged.value, isNot(contains(item)));
+        }
+      },
+    );
+
+    Glados2(any.orSetFieldString, any.intInRange(1, 1 << 40)).test(
+      'concurrent add wins over remove of the same element',
+      (a, offset) {
+        const token1 = HlcTimestamp(100, 0, 'a');
+        final concurrentToken = HlcTimestamp(100 + offset, 0, 'a');
+        const item = 'concurrent-item';
+
+        final withItem = a.add(item, token1);
+        final removedElsewhere = withItem.remove(item);
+        // Unseen by the remover: a new token for the same element.
+        final concurrentAdd = withItem.add(item, concurrentToken);
+
+        final merged = removedElsewhere.merge(concurrentAdd);
+        expect(merged.value, contains(item));
+      },
+    );
   });
 
   group('HLC monotonicity', () {

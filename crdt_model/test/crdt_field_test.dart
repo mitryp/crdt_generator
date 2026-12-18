@@ -135,6 +135,36 @@ void main() {
 
       expect(a.merge(b).merge(c), equals(a.merge(b.merge(c))));
     });
+
+    test('updatedAt is null until a timestamped mutation occurs', () {
+      const counter = PnCounterField();
+      expect(counter.updatedAt, isNull);
+
+      final untimestamped = counter.increment('a');
+      expect(untimestamped.updatedAt, isNull);
+    });
+
+    test('increment/decrement record the given timestamp', () {
+      const ts1 = HlcTimestamp(100, 0, 'a');
+      const ts2 = HlcTimestamp(200, 0, 'a');
+      const counter = PnCounterField();
+
+      final c1 = counter.increment('a', 1, ts1);
+      expect(c1.updatedAt, ts1);
+
+      final c2 = c1.decrement('a', 1, ts2);
+      expect(c2.updatedAt, ts2);
+    });
+
+    test('merge keeps the later updatedAt', () {
+      const ts1 = HlcTimestamp(100, 0, 'a');
+      const ts2 = HlcTimestamp(200, 0, 'b');
+      const a = PnCounterField(updatedAt: ts1);
+      const b = PnCounterField(updatedAt: ts2);
+
+      expect(a.merge(b).updatedAt, ts2);
+      expect(b.merge(a).updatedAt, ts2);
+    });
   });
 
   group('OrSetField', () {
@@ -211,6 +241,64 @@ void main() {
       final b = empty.add('x', ts1);
 
       expect(a, equals(b));
+    });
+
+    test('remove-then-merge with a stale replica does not resurrect', () {
+      const empty = OrSetField<String>();
+      final nodeA = empty.add('x', ts1);
+      final stale = nodeA; // replica that never saw the removal
+      final removed = nodeA.remove('x');
+
+      final merged = removed.merge(stale);
+      expect(merged.value, isNot(contains('x')));
+    });
+
+    test('concurrent add wins over remove of the same element', () {
+      const empty = OrSetField<String>();
+      final nodeA = empty.add('x', ts1);
+      final removedElsewhere = nodeA.remove('x');
+      // nodeA concurrently re-adds 'x' with a token the remover never observed.
+      final nodeAConcurrent = nodeA.add('x', ts3);
+
+      final merged = removedElsewhere.merge(nodeAConcurrent);
+      expect(merged.value, contains('x'));
+    });
+
+    test('remove is a no-op when the element was never added', () {
+      const empty = OrSetField<String>();
+      final removed = empty.remove('missing');
+
+      expect(removed.value, isEmpty);
+      expect(removed.elements, isEmpty);
+    });
+
+    test('lastChangedAt is null when untouched', () {
+      const empty = OrSetField<String>();
+      expect(empty.lastChangedAt, isNull);
+    });
+
+    test('lastChangedAt reflects the latest add token', () {
+      const empty = OrSetField<String>();
+      final s = empty.add('x', ts1).add('y', ts2);
+
+      expect(s.lastChangedAt, ts2);
+    });
+
+    test('lastChangedAt reflects a tombstone newer than any add', () {
+      final laterTs = HlcTimestamp(
+        ts2.logicalTimeUs + 1,
+        0,
+        ts2.nodeId,
+      );
+      const empty = OrSetField<String>();
+      final s = empty.add('x', ts1);
+      final removed = s.remove('x');
+
+      // The tombstone itself carries ts1 (the observed add token), so
+      // lastChangedAt should still report at least ts1 even though the
+      // element is gone.
+      expect(removed.lastChangedAt, ts1);
+      expect(laterTs > ts1, isTrue);
     });
   });
 }

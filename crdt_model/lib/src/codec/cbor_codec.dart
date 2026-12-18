@@ -18,6 +18,7 @@ const _keyFields = 3;
 /// Per-field sub-keys.
 const _fieldKeyValue = 0;
 const _fieldKeyTimestamp = 1;
+const _fieldKeyTombstones = 2; // OrSet only; absent means no tombstones
 
 /// Encodes a CRDT record to CBOR bytes.
 ///
@@ -87,6 +88,8 @@ CborValue _encodePnCounterField(PnCounterField field) => CborMap({
         CborString(e.key): CborSmallInt(e.value),
     }),
   }),
+  if (field.updatedAt != null)
+    CborSmallInt(_fieldKeyTimestamp): encodeTimestamp(field.updatedAt!),
 });
 
 CborValue _encodeOrSetField<T>(OrSetField<T> field) => CborMap({
@@ -96,6 +99,9 @@ CborValue _encodeOrSetField<T>(OrSetField<T> field) => CborMap({
         e.value.map(encodeTimestamp).toList(),
       ),
   }),
+  CborSmallInt(_fieldKeyTombstones): CborList(
+    field.tombstones.map(encodeTimestamp).toList(),
+  ),
 });
 
 /// Decoded raw payload before type-specific reconstruction.
@@ -167,7 +173,15 @@ PnCounterField decodePnCounterField(CborValue cborVal) {
       (e.key as CborString).toString(): (e.value as CborInt).toInt(),
   };
 
-  return PnCounterField(increments: increments, decrements: decrements);
+  // Absent on the old wire format, which didn't track this.
+  final tsValue = map[CborSmallInt(_fieldKeyTimestamp)];
+  final updatedAt = tsValue == null ? null : decodeTimestamp(tsValue);
+
+  return PnCounterField(
+    increments: increments,
+    decrements: decrements,
+    updatedAt: updatedAt,
+  );
 }
 
 /// Decodes an OR-Set field from a CBOR map.
@@ -183,5 +197,12 @@ OrSetField<T> decodeOrSetField<T>(CborValue cborVal) {
     elements[key] = tokens;
   }
 
-  return OrSetField(elements);
+  // Absent on the old wire format, which didn't track tombstones.
+  final tombstonesRaw = map[CborSmallInt(_fieldKeyTombstones)];
+  final tombstones =
+      tombstonesRaw == null
+          ? <HlcTimestamp>{}
+          : (tombstonesRaw as CborList).map(decodeTimestamp).toSet();
+
+  return OrSetField(elements, tombstones);
 }

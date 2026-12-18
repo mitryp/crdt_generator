@@ -42,9 +42,13 @@ class PnCounterField extends CrdtField<int> {
   final Map<String, int> increments;
   final Map<String, int> decrements;
 
+  /// Timestamp of the last increment/decrement, or `null` if never mutated.
+  final HlcTimestamp? updatedAt;
+
   const PnCounterField({
     this.increments = const {},
     this.decrements = const {},
+    this.updatedAt,
   });
 
   @override
@@ -59,24 +63,42 @@ class PnCounterField extends CrdtField<int> {
     return sum;
   }
 
-  PnCounterField increment(String nodeId, [int amount = 1]) {
+  PnCounterField increment(String nodeId, [int amount = 1, HlcTimestamp? ts]) {
     assert(amount > 0, 'Increment amount must be positive');
     final newIncrements = Map<String, int>.of(increments);
     newIncrements[nodeId] = (newIncrements[nodeId] ?? 0) + amount;
-    return PnCounterField(increments: newIncrements, decrements: decrements);
+    return PnCounterField(
+      increments: newIncrements,
+      decrements: decrements,
+      updatedAt: ts ?? updatedAt,
+    );
   }
 
-  PnCounterField decrement(String nodeId, [int amount = 1]) {
+  PnCounterField decrement(String nodeId, [int amount = 1, HlcTimestamp? ts]) {
     assert(amount > 0, 'Decrement amount must be positive');
     final newDecrements = Map<String, int>.of(decrements);
     newDecrements[nodeId] = (newDecrements[nodeId] ?? 0) + amount;
-    return PnCounterField(increments: increments, decrements: newDecrements);
+    return PnCounterField(
+      increments: increments,
+      decrements: newDecrements,
+      updatedAt: ts ?? updatedAt,
+    );
   }
 
   PnCounterField merge(PnCounterField other) {
     final mergedInc = _mergeMax(increments, other.increments);
     final mergedDec = _mergeMax(decrements, other.decrements);
-    return PnCounterField(increments: mergedInc, decrements: mergedDec);
+    return PnCounterField(
+      increments: mergedInc,
+      decrements: mergedDec,
+      updatedAt: _laterOf(updatedAt, other.updatedAt),
+    );
+  }
+
+  static HlcTimestamp? _laterOf(HlcTimestamp? a, HlcTimestamp? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a > b ? a : b;
   }
 
   static Map<String, int> _mergeMax(Map<String, int> a, Map<String, int> b) {
@@ -95,12 +117,14 @@ class PnCounterField extends CrdtField<int> {
       identical(this, other) ||
       other is PnCounterField &&
           _mapsEqual(increments, other.increments) &&
-          _mapsEqual(decrements, other.decrements);
+          _mapsEqual(decrements, other.decrements) &&
+          updatedAt == other.updatedAt;
 
   @override
   int get hashCode => Object.hash(
     Object.hashAll(increments.entries.map((e) => Object.hash(e.key, e.value))),
     Object.hashAll(decrements.entries.map((e) => Object.hash(e.key, e.value))),
+    updatedAt,
   );
 
   static bool _mapsEqual(Map<String, int> a, Map<String, int> b) {
@@ -119,18 +143,31 @@ class PnCounterField extends CrdtField<int> {
 /// Observed-Remove Set with add-wins semantics.
 ///
 /// Each element is tagged with a set of add-tokens (HLC timestamps).
-/// Adding an element creates a new token. Removing an element kills
-/// only the tokens observed at removal time — concurrent adds survive.
+/// Adding an element creates a new token. Removing an element tombstones
+/// only the tokens observed at removal time, so a concurrent add (a token
+/// the remover never saw) survives a later merge.
+///
+/// Tombstoned tokens are kept forever rather than being pruned from
+/// [elements]: that's what lets a merge with a replica that is still
+/// unaware of the removal recognize the token and keep it dead. A real
+/// deployment would eventually want to garbage-collect tombstones once
+/// all replicas are known to have observed them (e.g. via a causal
+/// stability check), but that is not implemented here.
 class OrSetField<T> extends CrdtField<Set<T>> {
-  /// Maps elements to their active add-tokens.
+  /// Maps elements to every add-token ever observed for them, including
+  /// ones that have since been tombstoned.
   final Map<T, Set<HlcTimestamp>> elements;
 
-  const OrSetField([this.elements = const {}]);
+  /// Add-tokens that have been removed. An element is present iff it has
+  /// at least one token that is not in this set.
+  final Set<HlcTimestamp> tombstones;
+
+  const OrSetField([this.elements = const {}, this.tombstones = const {}]);
 
   @override
   Set<T> get value => {
     for (final entry in elements.entries)
-      if (entry.value.isNotEmpty) entry.key,
+      if (entry.value.any((t) => !tombstones.contains(t))) entry.key,
   };
 
   OrSetField<T> add(T element, HlcTimestamp token) {
@@ -138,13 +175,16 @@ class OrSetField<T> extends CrdtField<Set<T>> {
     final tokens = Set<HlcTimestamp>.of(newElements[element] ?? {});
     tokens.add(token);
     newElements[element] = tokens;
-    return OrSetField(newElements);
+    return OrSetField(newElements, tombstones);
   }
 
+  /// Tombstones every add-token currently observed for [element]. A
+  /// concurrent add this replica hasn't seen yet is unaffected and will
+  /// win once merged in.
   OrSetField<T> remove(T element) {
-    final newElements = Map<T, Set<HlcTimestamp>>.of(elements);
-    newElements.remove(element);
-    return OrSetField(newElements);
+    final observed = elements[element];
+    if (observed == null || observed.isEmpty) return this;
+    return OrSetField(elements, {...tombstones, ...observed});
   }
 
   OrSetField<T> merge(OrSetField<T> other) {
@@ -160,19 +200,39 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       }
     }
 
-    return OrSetField(merged);
+    return OrSetField(merged, {...tombstones, ...other.tombstones});
+  }
+
+  /// The latest add or remove timestamp observed by this field, or `null`
+  /// if it has never been touched.
+  HlcTimestamp? get lastChangedAt {
+    HlcTimestamp? latest;
+    for (final tokens in elements.values) {
+      for (final t in tokens) {
+        if (latest == null || t > latest) latest = t;
+      }
+    }
+    for (final t in tombstones) {
+      if (latest == null || t > latest) latest = t;
+    }
+    return latest;
   }
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is OrSetField<T> && _elementsEqual(elements, other.elements);
+      other is OrSetField<T> &&
+          _elementsEqual(elements, other.elements) &&
+          _tokensEqual(tombstones, other.tombstones);
 
   @override
-  int get hashCode => Object.hashAll(
-    elements.entries.map(
-      (e) => Object.hash(e.key, Object.hashAllUnordered(e.value)),
+  int get hashCode => Object.hash(
+    Object.hashAll(
+      elements.entries.map(
+        (e) => Object.hash(e.key, Object.hashAllUnordered(e.value)),
+      ),
     ),
+    Object.hashAllUnordered(tombstones),
   );
 
   static bool _elementsEqual<T>(
@@ -187,6 +247,9 @@ class OrSetField<T> extends CrdtField<Set<T>> {
     }
     return true;
   }
+
+  static bool _tokensEqual(Set<HlcTimestamp> a, Set<HlcTimestamp> b) =>
+      a.length == b.length && a.containsAll(b);
 
   @override
   String toString() => 'OrSetField($value)';

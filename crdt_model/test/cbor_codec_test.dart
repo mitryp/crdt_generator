@@ -1,3 +1,4 @@
+import 'package:cbor/cbor.dart';
 import 'package:crdt_model/crdt_model.dart';
 import 'package:test/test.dart';
 
@@ -89,6 +90,79 @@ void main() {
       expect(decoded.value, {'x', 'y'});
       expect(decoded.elements['x']!.length, 2);
       expect(decoded.elements['y']!.length, 1);
+    });
+
+    test('round-trip OrSet field preserves tombstones', () {
+      const ts1 = HlcTimestamp(100, 0, 'a');
+      const ts2 = HlcTimestamp(200, 0, 'b');
+      const empty = OrSetField<String>();
+      final removed = empty.add('x', ts1).remove('x');
+      final orSet = removed.add('y', ts2);
+
+      const deleted = LwwField<bool>(false, ts2);
+      final fields = <int, CrdtField<Object?>>{0: orSet};
+
+      final bytes = encodeRecord(
+        schemaHash: 77,
+        id: 'set-2',
+        fields: fields,
+        deletedField: deleted,
+      );
+
+      final payload = decodePayload(bytes);
+      final decoded = decodeOrSetField<String>(payload.fields[0]!);
+
+      expect(decoded.value, {'y'});
+      expect(decoded.tombstones, contains(ts1));
+
+      // Prove the tombstone round-tripped by merging with a stale replica
+      // that still thinks 'x' is present: it must not resurrect.
+      final stale = empty.add('x', ts1);
+      expect(decoded.merge(stale).value, isNot(contains('x')));
+    });
+
+    test('decodes OrSet field without a tombstones key (old wire format)', () {
+      const ts1 = HlcTimestamp(100, 0, 'a');
+      final oldFormatField = CborMap({
+        CborSmallInt(0): CborMap({
+          CborString('x'): CborList([encodeTimestamp(ts1)]),
+        }),
+      });
+
+      final decoded = decodeOrSetField<String>(oldFormatField);
+      expect(decoded.value, {'x'});
+      expect(decoded.tombstones, isEmpty);
+    });
+
+    test('round-trip PnCounter field preserves updatedAt', () {
+      const ts = HlcTimestamp(1000, 0, 'a');
+      const counter = PnCounterField(increments: {'a': 1}, updatedAt: ts);
+      const deleted = LwwField<bool>(false, ts);
+      final fields = <int, CrdtField<Object?>>{0: counter};
+
+      final bytes = encodeRecord(
+        schemaHash: 99,
+        id: 'counter-2',
+        fields: fields,
+        deletedField: deleted,
+      );
+
+      final payload = decodePayload(bytes);
+      final decoded = decodePnCounterField(payload.fields[0]!);
+      expect(decoded.updatedAt, ts);
+    });
+
+    test('decodes PnCounter field without a timestamp key (old wire format)', () {
+      final oldFormatField = CborMap({
+        CborSmallInt(0): CborMap({
+          CborString('+'): CborMap({CborString('a'): const CborSmallInt(1)}),
+          CborString('-'): CborMap({}),
+        }),
+      });
+
+      final decoded = decodePnCounterField(oldFormatField);
+      expect(decoded.updatedAt, isNull);
+      expect(decoded.increments['a'], 1);
     });
 
     test('unknown fields are preserved', () {
