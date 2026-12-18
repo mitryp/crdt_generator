@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:cbor/cbor.dart';
 
 import '../hlc/hlc_timestamp.dart';
+import 'cbor_errors.dart';
 
 /// Decodes a single CBOR value into a Dart value of type [T].
 ///
@@ -12,19 +13,12 @@ import '../hlc/hlc_timestamp.dart';
 /// generic collection once CBOR has erased it.
 typedef ValueDecoder<T> = T Function(CborValue cbor);
 
-/// Throws a [FormatException] naming the expected CBOR kind, the Dart type
-/// being decoded, and the actual runtime type found.
-Never _unexpectedCbor(String expectedKind, String dartType, CborValue cbor) =>
-    throw FormatException(
-      'Expected a CBOR $expectedKind for $dartType, got ${cbor.runtimeType}',
-    );
-
 /// Encodes an [HlcTimestamp] as a CBOR array `[logicalTimeUs, counter, nodeId]`.
-CborValue encodeTimestamp(HlcTimestamp ts) => switch (ts) {
-  HlcTimestamp(:final logicalTimeUs, :final counter, :final nodeId) => CborList(
-    [CborSmallInt(logicalTimeUs), CborSmallInt(counter), CborString(nodeId)],
-  ),
-};
+CborValue encodeTimestamp(HlcTimestamp ts) => CborList([
+  CborSmallInt(ts.logicalTimeUs),
+  CborSmallInt(ts.counter),
+  CborString(ts.nodeId),
+]);
 
 /// Decodes an [HlcTimestamp] from a CBOR list `[logicalTimeUs, counter, nodeId]`.
 HlcTimestamp decodeTimestamp(CborValue cbor) => switch (cbor) {
@@ -33,7 +27,7 @@ HlcTimestamp decodeTimestamp(CborValue cbor) => switch (cbor) {
     counter.toInt(),
     node.toString(),
   ),
-  _ => _unexpectedCbor(
+  _ => unexpectedCbor(
     '3-element [int, int, string] list',
     'HlcTimestamp',
     cbor,
@@ -69,44 +63,44 @@ CborValue encodeDartValue(Object? value) => switch (value) {
 /// Decodes a CBOR integer to [int].
 int decodeInt(CborValue cbor) => switch (cbor) {
   CborInt v => v.toInt(),
-  _ => _unexpectedCbor('int', 'int', cbor),
+  _ => unexpectedCbor('int', 'int', cbor),
 };
 
 /// Decodes a CBOR integer or float to [double].
 double decodeDouble(CborValue cbor) => switch (cbor) {
   CborFloat v => v.value,
   CborInt v => v.toInt().toDouble(),
-  _ => _unexpectedCbor('float or int', 'double', cbor),
+  _ => unexpectedCbor('float or int', 'double', cbor),
 };
 
 /// Decodes a CBOR string to [String].
 String decodeString(CborValue cbor) => switch (cbor) {
   CborString v => v.toString(),
-  _ => _unexpectedCbor('string', 'String', cbor),
+  _ => unexpectedCbor('string', 'String', cbor),
 };
 
 /// Decodes a CBOR boolean to [bool].
 bool decodeBool(CborValue cbor) => switch (cbor) {
   CborBool v => v.value,
-  _ => _unexpectedCbor('bool', 'bool', cbor),
+  _ => unexpectedCbor('bool', 'bool', cbor),
 };
 
 /// Decodes a [DateTime] encoded as CBOR microseconds-since-epoch.
 DateTime decodeDateTimeValue(CborValue cbor) => switch (cbor) {
   CborInt v => DateTime.fromMicrosecondsSinceEpoch(v.toInt()),
-  _ => _unexpectedCbor('int', 'DateTime', cbor),
+  _ => unexpectedCbor('int', 'DateTime', cbor),
 };
 
 /// Decodes a [Duration] encoded as CBOR microseconds.
 Duration decodeDurationValue(CborValue cbor) => switch (cbor) {
   CborInt v => Duration(microseconds: v.toInt()),
-  _ => _unexpectedCbor('int', 'Duration', cbor),
+  _ => unexpectedCbor('int', 'Duration', cbor),
 };
 
 /// Decodes a CBOR byte string to [Uint8List].
 Uint8List decodeBytesValue(CborValue cbor) => switch (cbor) {
   CborBytes v => Uint8List.fromList(v.bytes),
-  _ => _unexpectedCbor('bytes', 'Uint8List', cbor),
+  _ => unexpectedCbor('bytes', 'Uint8List', cbor),
 };
 
 // --- Collection combinators ---------------------------------------------
@@ -123,7 +117,7 @@ T? decodeNullable<T>(CborValue cbor, ValueDecoder<T> decode) => switch (cbor) {
 List<E> decodeList<E>(CborValue cbor, ValueDecoder<E> decodeElement) =>
     switch (cbor) {
       CborList v => v.map(decodeElement).toList(),
-      _ => _unexpectedCbor('array', 'List<$E>', cbor),
+      _ => unexpectedCbor('array', 'List<$E>', cbor),
     };
 
 /// Decodes a CBOR array into a `Set<E>`, decoding each element with
@@ -131,7 +125,7 @@ List<E> decodeList<E>(CborValue cbor, ValueDecoder<E> decodeElement) =>
 Set<E> decodeSet<E>(CborValue cbor, ValueDecoder<E> decodeElement) =>
     switch (cbor) {
       CborList v => v.map(decodeElement).toSet(),
-      _ => _unexpectedCbor('array', 'Set<$E>', cbor),
+      _ => unexpectedCbor('array', 'Set<$E>', cbor),
     };
 
 /// Decodes a CBOR map with string keys into a `Map<String, V>`, decoding
@@ -142,5 +136,5 @@ Map<String, V> decodeMap<V>(CborValue cbor, ValueDecoder<V> decodeValue) =>
         for (final MapEntry(:key, :value) in v.entries)
           decodeString(key): decodeValue(value),
       },
-      _ => _unexpectedCbor('map', 'Map<String, $V>', cbor),
+      _ => unexpectedCbor('map', 'Map<String, $V>', cbor),
     };
