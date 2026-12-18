@@ -50,15 +50,20 @@ class CrdtModelGenerator extends GeneratorForAnnotation<CrdtModel> {
     result.writeln(emitMutator(descriptor));
     result.writeln();
 
-    // Proxy helpers for PnCounter and OrSet operators
+    // Proxy helpers for PnCounter and OrSet operators, each emitted only
+    // when the model actually has a field of that kind (otherwise the
+    // unused class trips `unused_element` under `--fatal-infos`).
     final hasPnCounter = descriptor.fields.any(
       (f) => f.kind == CrdtFieldKind.pnCounter,
     );
     final hasOrSet = descriptor.fields.any(
       (f) => f.kind == CrdtFieldKind.orSet,
     );
-    if (hasPnCounter || hasOrSet) {
-      result.writeln(emitProxyHelpers());
+    if (hasPnCounter) {
+      result.writeln(emitPnCounterProxy());
+    }
+    if (hasOrSet) {
+      result.writeln(emitOrSetProxy());
     }
 
     try {
