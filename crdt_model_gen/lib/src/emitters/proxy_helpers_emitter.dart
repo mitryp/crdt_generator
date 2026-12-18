@@ -1,34 +1,36 @@
-/// Emits the `_PnCounterProxy` and `_OrSetProxy` helper classes
-/// used by the mutator for operator overloading.
-///
-/// These should be emitted once per generated file.
-String emitProxyHelpers() => r'''
+/// Emits the `_PnCounterProxy` helper class used by the mutator for
+/// operator overloading. Emitted only when the model has a PnCounter field.
+String emitPnCounterProxy() => r'''
 class _PnCounterProxy {
   final PnCounterField Function() _get;
   final void Function(PnCounterField) _set;
-  final String _nodeId;
+  final HlcTimestamp _ts;
 
-  _PnCounterProxy(this._get, this._set, this._nodeId);
+  _PnCounterProxy(this._get, this._set, this._ts);
 
   int get value => _get().value;
 
   void operator +(int amount) {
-    _set(_get().increment(_nodeId, amount));
+    _set(_get().increment(_ts.nodeId, amount, _ts));
   }
 
   void operator -(int amount) {
-    _set(_get().decrement(_nodeId, amount));
+    _set(_get().decrement(_ts.nodeId, amount, _ts));
   }
 
   void increment([int amount = 1]) {
-    _set(_get().increment(_nodeId, amount));
+    _set(_get().increment(_ts.nodeId, amount, _ts));
   }
 
   void decrement([int amount = 1]) {
-    _set(_get().decrement(_nodeId, amount));
+    _set(_get().decrement(_ts.nodeId, amount, _ts));
   }
 }
+''';
 
+/// Emits the `_OrSetProxy` helper class used by the mutator for operator
+/// overloading. Emitted only when the model has an OrSet field.
+String emitOrSetProxy() => r'''
 class _OrSetProxy<T> {
   final OrSetField<T> Function() _get;
   final void Function(OrSetField<T>) _set;
@@ -43,7 +45,7 @@ class _OrSetProxy<T> {
   }
 
   void remove(T element) {
-    _set(_get().remove(element));
+    _set(_get().remove(element, _ts));
   }
 
   void addAll(Iterable<T> elements) {

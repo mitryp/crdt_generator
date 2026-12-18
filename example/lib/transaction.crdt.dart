@@ -84,6 +84,12 @@ class $CrdtTransaction implements CrdtRecord {
     var latest = _deleted.updatedAt;
     if (_amount.updatedAt > latest) latest = _amount.updatedAt;
     if (_category.updatedAt > latest) latest = _category.updatedAt;
+    if (_splitCount.updatedAt != null && _splitCount.updatedAt! > latest) {
+      latest = _splitCount.updatedAt!;
+    }
+    if (_tags.lastChangedAt != null && _tags.lastChangedAt! > latest) {
+      latest = _tags.lastChangedAt!;
+    }
     return latest;
   }
 
@@ -147,7 +153,7 @@ class $CrdtTransaction implements CrdtRecord {
     sb.writeln(
       '  splitCount: $splitCount (inc: ${_splitCount.increments}, dec: ${_splitCount.decrements})',
     );
-    sb.writeln('  tags: $tags (${_tags.elements.length} elements)');
+    sb.writeln('  tags: $tags (${_tags.tombstones.length} tombstoned)');
     sb.writeln('}');
     return sb.toString();
   }
@@ -262,7 +268,7 @@ class _$CrdtTransactionMutator {
   String get category => _category.value;
 
   _PnCounterProxy get splitCount =>
-      _PnCounterProxy(() => _splitCount, (v) => _splitCount = v, _ts.nodeId);
+      _PnCounterProxy(() => _splitCount, (v) => _splitCount = v, _ts);
 
   _OrSetProxy<String> get tags =>
       _OrSetProxy(() => _tags, (v) => _tags = v, _ts);
@@ -327,26 +333,26 @@ extension $CrdtTransactionMutation on CrdtContext {
 class _PnCounterProxy {
   final PnCounterField Function() _get;
   final void Function(PnCounterField) _set;
-  final String _nodeId;
+  final HlcTimestamp _ts;
 
-  _PnCounterProxy(this._get, this._set, this._nodeId);
+  _PnCounterProxy(this._get, this._set, this._ts);
 
   int get value => _get().value;
 
   void operator +(int amount) {
-    _set(_get().increment(_nodeId, amount));
+    _set(_get().increment(_ts.nodeId, amount, _ts));
   }
 
   void operator -(int amount) {
-    _set(_get().decrement(_nodeId, amount));
+    _set(_get().decrement(_ts.nodeId, amount, _ts));
   }
 
   void increment([int amount = 1]) {
-    _set(_get().increment(_nodeId, amount));
+    _set(_get().increment(_ts.nodeId, amount, _ts));
   }
 
   void decrement([int amount = 1]) {
-    _set(_get().decrement(_nodeId, amount));
+    _set(_get().decrement(_ts.nodeId, amount, _ts));
   }
 }
 
@@ -364,7 +370,7 @@ class _OrSetProxy<T> {
   }
 
   void remove(T element) {
-    _set(_get().remove(element));
+    _set(_get().remove(element, _ts));
   }
 
   void addAll(Iterable<T> elements) {

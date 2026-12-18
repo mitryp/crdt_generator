@@ -57,7 +57,7 @@ void _emitMutatorClass(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
         buf.writeln('  _PnCounterProxy get ${field.name} => _PnCounterProxy(');
         buf.writeln('    () => ${h.fieldStorageName(field)},');
         buf.writeln('    (v) => ${h.fieldStorageName(field)} = v,');
-        buf.writeln('    _ts.nodeId,');
+        buf.writeln('    _ts,');
         buf.writeln('  );');
         buf.writeln();
 

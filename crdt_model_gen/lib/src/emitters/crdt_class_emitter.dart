@@ -125,10 +125,20 @@ void _emitLastUpdatedAt(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
   buf.writeln('  HlcTimestamp get lastUpdatedAt {');
   buf.writeln('    var latest = _deleted.updatedAt;');
   for (final field in model.fields) {
-    if (field.kind == CrdtFieldKind.lww) {
-      buf.writeln(
-        '    if (${h.fieldStorageName(field)}.updatedAt > latest) latest = ${h.fieldStorageName(field)}.updatedAt;',
-      );
+    final storage = h.fieldStorageName(field);
+    switch (field.kind) {
+      case CrdtFieldKind.lww:
+        buf.writeln(
+          '    if ($storage.updatedAt > latest) latest = $storage.updatedAt;',
+        );
+      case CrdtFieldKind.pnCounter:
+        buf.writeln(
+          '    if ($storage.updatedAt != null && $storage.updatedAt! > latest) { latest = $storage.updatedAt!; }',
+        );
+      case CrdtFieldKind.orSet:
+        buf.writeln(
+          '    if ($storage.lastChangedAt != null && $storage.lastChangedAt! > latest) { latest = $storage.lastChangedAt!; }',
+        );
     }
   }
   buf.writeln('    return latest;');

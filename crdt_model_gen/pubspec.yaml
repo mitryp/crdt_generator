@@ -9,8 +9,8 @@ environment:
   sdk: ^3.7.0
 
 dependencies:
-  analyzer: ">=8.0.0 <14.0.0"
-  build: ^4.0.0
+  analyzer: ">=8.0.0 <15.0.0"
+  build: ">=4.0.0 <6.0.0"
   code_builder: ^4.10.0
   crdt_model:
     path: ../crdt_model
