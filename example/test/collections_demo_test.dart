@@ -40,10 +40,13 @@ void main() {
       [3],
     ]);
 
-    // Not `expect(decoded, original)`: LwwField equality (and Dart's
-    // default List/Map equality) is identity-based, so a freshly decoded
-    // List/Map is never == the original even with equal contents.
-    expect(decoded.id, original.id);
+    // LwwField (and the generated record) compare collection values
+    // structurally now, so a freshly decoded record with equal contents is
+    // == the original even though every List/Map inside it is a distinct
+    // instance.
+    expect(identical(decoded.tags, original.tags), isFalse);
+    expect(decoded, original);
+    expect(decoded.hashCode, original.hashCode);
   });
 
   test('a non-null maybeTags round-trips too', () {
@@ -60,5 +63,47 @@ void main() {
 
     expect(decoded.maybeTags, isA<List<String>>());
     expect(decoded.maybeTags, ['z']);
+  });
+
+  test(
+    'decoding the same record twice produces equal, equal-hashing records',
+    () {
+      final original = $CrdtCollectionsDemoFactory.create(
+        ctx,
+        id: 'demo-3',
+        tags: ['a', 'b'],
+        counts: {'x': 1},
+        maybeTags: null,
+        matrix: [
+          [1],
+        ],
+      );
+      final bytes = original.toCbor();
+
+      final decoded1 = $CrdtCollectionsDemo.fromCbor(bytes);
+      final decoded2 = $CrdtCollectionsDemo.fromCbor(bytes);
+
+      expect(identical(decoded1, decoded2), isFalse);
+      expect(decoded1, decoded2);
+      expect(decoded1.hashCode, decoded2.hashCode);
+    },
+  );
+
+  test('diff() reports no change between two records with equal collection '
+      'contents, even as distinct List/Map instances', () {
+    final original = $CrdtCollectionsDemoFactory.create(
+      ctx,
+      id: 'demo-4',
+      tags: ['a', 'b'],
+      counts: {'x': 1},
+      maybeTags: null,
+      matrix: [
+        [1],
+      ],
+    );
+
+    final decoded = $CrdtCollectionsDemo.fromCbor(original.toCbor());
+
+    expect(original.diff(decoded), isEmpty);
   });
 }
