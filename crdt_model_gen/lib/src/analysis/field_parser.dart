@@ -42,6 +42,15 @@ FieldDescriptor parseField(FieldElement field, int defaultIndex) {
     final index = _readIndex(_orSetChecker, field) ?? defaultIndex;
     final elementDartType = (type as InterfaceType).typeArguments.first;
     final elementType = elementDartType.getDisplayString();
+    if (isCollectionType(elementDartType)) {
+      throw InvalidGenerationSourceError(
+        '@orSet field "${field.name!}" has element type "$elementType", but '
+        'OR-set elements must be scalar: Set/Map membership relies on the '
+        "element's own ==/hashCode, and List/Set/Map compare by identity, "
+        'not contents, so collection elements are not supported.',
+        element: field,
+      );
+    }
     final decoderExpr = buildDecoderExpr(elementDartType);
     if (decoderExpr == null) {
       throw InvalidGenerationSourceError(

@@ -100,11 +100,15 @@ void main() {
     );
 
     test(
-      'decodeOrSetField with an explicit decoder decodes List<int> elements',
+      'decodeOrSetField with an explicit decoder decodes scalar elements',
       () {
+        // OR-set elements must be scalar (the generator rejects collection
+        // element types at build time, since Set/Map membership relies on
+        // the element's own ==/hashCode); this only exercises the optional
+        // decoder parameter on a supported, scalar element type.
         const ts1 = HlcTimestamp(100, 0, 'a');
-        final orSet = OrSetField<List<int>>({
-          [1, 2]: {ts1},
+        final orSet = OrSetField<int>({
+          42: {ts1},
         });
         const deleted = LwwField<bool>(false, ts1);
         final fields = <int, CrdtField<Object?>>{0: orSet};
@@ -117,12 +121,8 @@ void main() {
         );
 
         final payload = decodePayload(bytes);
-        final decoded = decodeOrSetField<List<int>>(
-          payload.fields[0]!,
-          (v) => decodeList(v, decodeInt),
-        );
-        expect(decoded.value, isA<Set<List<int>>>());
-        expect(decoded.elements.keys.single, [1, 2]);
+        final decoded = decodeOrSetField<int>(payload.fields[0]!, decodeInt);
+        expect(decoded.value, {42});
       },
     );
 

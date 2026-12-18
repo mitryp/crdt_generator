@@ -83,3 +83,14 @@ const supportedTypesDescription =
     'int, double, String, bool, DateTime, Duration, Uint8List, their '
     'nullable variants, and List<E>/Set<E>/Map<String, E> of supported '
     'types (nesting allowed)';
+
+/// Whether [type] is a `List`, `Set` or `Map` (nullability doesn't matter:
+/// `List<int>?` is still a list underneath).
+///
+/// Used to reject `@orSet` element types that are themselves collections:
+/// OR-set membership is backed by a plain `Map<T, Set<HlcTimestamp>>`, which
+/// relies on `T`'s own `==`/`hashCode` — identity-based for `List`/`Set`/
+/// `Map` — so two elements that are "the same" by contents wouldn't be
+/// recognized as the same set member.
+bool isCollectionType(DartType type) =>
+    type.isDartCoreList || type.isDartCoreSet || type.isDartCoreMap;

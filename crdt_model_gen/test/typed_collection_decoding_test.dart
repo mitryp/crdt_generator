@@ -187,6 +187,100 @@ class Bad {
     );
 
     test(
+      'error: @orSet with a List element type is rejected at build time',
+      () async {
+        expect(
+          () => generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Bad {
+  @crdtId
+  final String id;
+
+  @orSet
+  final Set<List<int>> value;
+
+  Bad({required this.id, required this.value});
+}
+'''),
+          throwsA(isA<Exception>()),
+        );
+      },
+    );
+
+    test(
+      'error: @orSet with a Map element type is rejected at build time',
+      () async {
+        expect(
+          () => generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Bad {
+  @crdtId
+  final String id;
+
+  @orSet
+  final Set<Map<String, int>> value;
+
+  Bad({required this.id, required this.value});
+}
+'''),
+          throwsA(isA<Exception>()),
+        );
+      },
+    );
+
+    test('error: @orSet with a nested List<List<int>> element type is rejected '
+        'at build time', () async {
+      expect(
+        () => generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Bad {
+  @crdtId
+  final String id;
+
+  @orSet
+  final Set<List<List<int>>> value;
+
+  Bad({required this.id, required this.value});
+}
+'''),
+        throwsA(isA<Exception>()),
+      );
+    });
+
+    test(
+      'error: @orSet with a nullable List element type is rejected at build time',
+      () async {
+        expect(
+          () => generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Bad {
+  @crdtId
+  final String id;
+
+  @orSet
+  final Set<List<int>?> value;
+
+  Bad({required this.id, required this.value});
+}
+'''),
+          throwsA(isA<Exception>()),
+        );
+      },
+    );
+
+    test(
       'error: @CrdtId field with an unsupported type is rejected at build time',
       () async {
         expect(
