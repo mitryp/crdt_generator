@@ -12,6 +12,15 @@ class FieldDescriptor {
   /// For OrSet fields, the element type (e.g. `String` for `Set<String>`).
   final String? elementType;
 
+  /// Source expression for a `ValueDecoder<T>` (see `field_codec.dart`) that
+  /// decodes this field's CBOR payload back to its static type: [dartType]
+  /// for `@lww` fields, [elementType] for `@orSet` fields. `null` for
+  /// `@pnCounter` fields, which are always `int` and need no per-field
+  /// decoder. Built by `type_decoder.dart` from the field's analyzer
+  /// `DartType`, since the generator is the only place that still knows the
+  /// static type once CBOR has erased it.
+  final String? decoderExpr;
+
   const FieldDescriptor({
     required this.name,
     required this.dartType,
@@ -19,6 +28,7 @@ class FieldDescriptor {
     required this.index,
     required this.isNullable,
     this.elementType,
+    this.decoderExpr,
   });
 
   @override
@@ -35,6 +45,10 @@ class ModelDescriptor {
   /// Dart type of the id field.
   final String idFieldType;
 
+  /// Source expression for a `ValueDecoder<T>` that decodes the id field's
+  /// CBOR payload back to [idFieldType]. See `FieldDescriptor.decoderExpr`.
+  final String idDecoderExpr;
+
   /// CRDT-tracked fields (excludes id and ignored fields).
   final List<FieldDescriptor> fields;
 
@@ -45,6 +59,7 @@ class ModelDescriptor {
     required this.className,
     required this.idFieldName,
     required this.idFieldType,
+    required this.idDecoderExpr,
     required this.fields,
     this.ignoredFields = const [],
   });

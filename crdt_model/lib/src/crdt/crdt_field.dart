@@ -1,4 +1,13 @@
+import 'package:collection/collection.dart';
+
 import '../hlc/hlc_timestamp.dart';
+
+/// Structural equality for field values: a `List`/`Set`/`Map` compares by
+/// contents (recursively), not identity, so two replicas that decoded the
+/// same value independently still compare equal. Falls back to plain `==`
+/// for everything else. `Set` is always compared unordered (as it must be);
+/// `List` order still matters.
+const _valueEquality = DeepCollectionEquality();
 
 HlcTimestamp? _laterOf(HlcTimestamp? a, HlcTimestamp? b) {
   if (a == null) return b;
@@ -31,11 +40,11 @@ class LwwField<T> extends CrdtField<T> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is LwwField<T> &&
-          value == other.value &&
+          _valueEquality.equals(value, other.value) &&
           updatedAt == other.updatedAt;
 
   @override
-  int get hashCode => Object.hash(value, updatedAt);
+  int get hashCode => Object.hash(_valueEquality.hash(value), updatedAt);
 
   @override
   String toString() => 'LwwField($value @ $updatedAt)';

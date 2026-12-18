@@ -4,6 +4,7 @@ import 'package:cbor/cbor.dart';
 
 import '../crdt/crdt_field.dart';
 import '../hlc/hlc_timestamp.dart';
+import 'cbor_errors.dart';
 import 'field_codec.dart';
 
 /// Wire format version.
@@ -65,12 +66,13 @@ Uint8List encodeRecord({
   return Uint8List.fromList(cbor.encode(root));
 }
 
-CborValue _encodeField(CrdtField<Object?> field) {
-  if (field is LwwField<Object?>) return _encodeLwwField(field);
-  if (field is PnCounterField) return _encodePnCounterField(field);
-  if (field is OrSetField<Object?>) return _encodeOrSetField(field);
-  throw ArgumentError('Unknown field type: ${field.runtimeType}');
-}
+// CrdtField is sealed with exactly these three subtypes, so this switch is
+// exhaustive without a fallback arm.
+CborValue _encodeField(CrdtField<Object?> field) => switch (field) {
+  LwwField<Object?> f => _encodeLwwField(f),
+  PnCounterField f => _encodePnCounterField(f),
+  OrSetField<Object?> f => _encodeOrSetField(f),
+};
 
 CborValue _encodeLwwField<T>(LwwField<T> field) => CborMap({
   CborSmallInt(_fieldKeyValue): encodeDartValue(field.value as Object?),
@@ -80,12 +82,12 @@ CborValue _encodeLwwField<T>(LwwField<T> field) => CborMap({
 CborValue _encodePnCounterField(PnCounterField field) => CborMap({
   CborSmallInt(_fieldKeyValue): CborMap({
     CborString('+'): CborMap({
-      for (final e in field.increments.entries)
-        CborString(e.key): CborSmallInt(e.value),
+      for (final MapEntry(:key, :value) in field.increments.entries)
+        CborString(key): CborSmallInt(value),
     }),
     CborString('-'): CborMap({
-      for (final e in field.decrements.entries)
-        CborString(e.key): CborSmallInt(e.value),
+      for (final MapEntry(:key, :value) in field.decrements.entries)
+        CborString(key): CborSmallInt(value),
     }),
   }),
   if (field.updatedAt != null)
@@ -94,9 +96,9 @@ CborValue _encodePnCounterField(PnCounterField field) => CborMap({
 
 CborValue _encodeOrSetField<T>(OrSetField<T> field) => CborMap({
   CborSmallInt(_fieldKeyValue): CborMap({
-    for (final e in field.elements.entries)
-      encodeDartValue(e.key as Object?): CborList(
-        e.value.map(encodeTimestamp).toList(),
+    for (final MapEntry(:key, :value) in field.elements.entries)
+      encodeDartValue(key as Object?): CborList(
+        value.map(encodeTimestamp).toList(),
       ),
   }),
   CborSmallInt(_fieldKeyTombstones): CborList(
@@ -123,24 +125,43 @@ class DecodedPayload {
 
 /// Decodes CBOR bytes into a raw payload for further processing.
 DecodedPayload decodePayload(Uint8List bytes) {
-  final root = cbor.decode(bytes) as CborMap;
-  final map = root.toObject() as Map;
+  final root = switch (cbor.decode(bytes)) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'the record payload', v),
+  };
 
-  final version = (map[0] as int?) ?? 1;
+  final version = switch (root[CborSmallInt(_keyVersion)]) {
+    null => 1,
+    CborInt v => v.toInt(),
+    final v => unexpectedCbor('int', 'the version field', v),
+  };
   if (version != crdtWireVersion) {
     throw FormatException(
       'Unsupported wire version $version (expected $crdtWireVersion)',
     );
   }
 
-  final schemaHash = (map[1] as int?) ?? 0;
-  final id = root[CborSmallInt(_keyId)]!;
+  final schemaHash = switch (root[CborSmallInt(_keySchemaHash)]) {
+    null => 0,
+    CborInt v => v.toInt(),
+    final v => unexpectedCbor('int', 'the schemaHash field', v),
+  };
 
-  final fieldsRaw = root[CborSmallInt(_keyFields)]! as CborMap;
-  final fields = <int, CborValue>{};
-  for (final entry in fieldsRaw.entries) {
-    fields[(entry.key as CborInt).toInt()] = entry.value;
-  }
+  final id =
+      root[CborSmallInt(_keyId)] ??
+      unexpectedCbor('value', 'the id field', null);
+
+  final fieldsRaw = switch (root[CborSmallInt(_keyFields)]) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'the fields entry', v),
+  };
+  final fields = <int, CborValue>{
+    for (final MapEntry(:key, :value) in fieldsRaw.entries)
+      switch (key) {
+        CborInt k => k.toInt(),
+        final v => unexpectedCbor('int', 'a field key', v),
+      }: value,
+  };
 
   return DecodedPayload(
     version: version,
@@ -151,28 +172,50 @@ DecodedPayload decodePayload(Uint8List bytes) {
 }
 
 /// Decodes an LWW field from a CBOR map.
-LwwField<T> decodeLwwField<T>(CborValue cbor) {
-  final map = cbor as CborMap;
-  final value = decodeDartValue<T>(map[CborSmallInt(_fieldKeyValue)]!);
-  final ts = decodeTimestamp(map[CborSmallInt(_fieldKeyTimestamp)]!);
-  return LwwField(value, ts);
+///
+/// [decodeValue] decodes the stored value. The generator always builds one
+/// from the field's static type, so that collection-typed fields
+/// (`List<String>`, `Map<String, int>`, …) decode correctly.
+LwwField<T> decodeLwwField<T>(CborValue cbor, ValueDecoder<T> decodeValue) {
+  final map = switch (cbor) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'an LWW field', v),
+  };
+  final raw =
+      map[CborSmallInt(_fieldKeyValue)] ??
+      unexpectedCbor('value', 'an LWW field', null);
+  final tsRaw =
+      map[CborSmallInt(_fieldKeyTimestamp)] ??
+      unexpectedCbor('timestamp', 'an LWW field', null);
+  return LwwField(decodeValue(raw), decodeTimestamp(tsRaw));
 }
 
 /// Decodes a PnCounter field from a CBOR map.
 PnCounterField decodePnCounterField(CborValue cborVal) {
-  final map = cborVal as CborMap;
-  final valueMap = map[CborSmallInt(_fieldKeyValue)]! as CborMap;
-
-  final incMap = valueMap[CborString('+')]! as CborMap;
-  final decMap = valueMap[CborString('-')]! as CborMap;
+  final map = switch (cborVal) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'a PnCounter field', v),
+  };
+  final valueMap = switch (map[CborSmallInt(_fieldKeyValue)]) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'a PnCounter field value', v),
+  };
+  final incMap = switch (valueMap[CborString('+')]) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'PnCounter increments', v),
+  };
+  final decMap = switch (valueMap[CborString('-')]) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'PnCounter decrements', v),
+  };
 
   final increments = <String, int>{
-    for (final e in incMap.entries)
-      (e.key as CborString).toString(): (e.value as CborInt).toInt(),
+    for (final MapEntry(:key, :value) in incMap.entries)
+      decodeString(key): decodeInt(value),
   };
   final decrements = <String, int>{
-    for (final e in decMap.entries)
-      (e.key as CborString).toString(): (e.value as CborInt).toInt(),
+    for (final MapEntry(:key, :value) in decMap.entries)
+      decodeString(key): decodeInt(value),
   };
 
   // Absent on the old wire format, which didn't track this.
@@ -187,24 +230,37 @@ PnCounterField decodePnCounterField(CborValue cborVal) {
 }
 
 /// Decodes an OR-Set field from a CBOR map.
-OrSetField<T> decodeOrSetField<T>(CborValue cborVal) {
-  final map = cborVal as CborMap;
-  final valueMap = map[CborSmallInt(_fieldKeyValue)]! as CborMap;
+///
+/// [decodeElement] decodes each set element. The generator always builds one
+/// from the field's static element type, so that collection-typed elements
+/// decode correctly.
+OrSetField<T> decodeOrSetField<T>(
+  CborValue cborVal,
+  ValueDecoder<T> decodeElement,
+) {
+  final map = switch (cborVal) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'an OR-set field', v),
+  };
+  final valueMap = switch (map[CborSmallInt(_fieldKeyValue)]) {
+    CborMap m => m,
+    final v => unexpectedCbor('map', 'an OR-set field value', v),
+  };
 
-  final elements = <T, Set<HlcTimestamp>>{};
-  for (final entry in valueMap.entries) {
-    final key = decodeDartValue<T>(entry.key);
-    final tokens =
-        (entry.value as CborList).map((e) => decodeTimestamp(e)).toSet();
-    elements[key] = tokens;
-  }
+  final elements = <T, Set<HlcTimestamp>>{
+    for (final MapEntry(:key, :value) in valueMap.entries)
+      decodeElement(key): switch (value) {
+        CborList tokens => tokens.map(decodeTimestamp).toSet(),
+        final v => unexpectedCbor('array', 'OR-set element timestamps', v),
+      },
+  };
 
   // Absent on the old wire format, which didn't track tombstones.
-  final tombstonesRaw = map[CborSmallInt(_fieldKeyTombstones)];
-  final tombstones =
-      tombstonesRaw == null
-          ? <HlcTimestamp>{}
-          : (tombstonesRaw as CborList).map(decodeTimestamp).toSet();
+  final tombstones = switch (map[CborSmallInt(_fieldKeyTombstones)]) {
+    null => const <HlcTimestamp>{},
+    CborList v => v.map(decodeTimestamp).toSet(),
+    final v => unexpectedCbor('array', 'OR-set tombstones', v),
+  };
 
   // Absent on the old wire format, which didn't track this either.
   final tsValue = map[CborSmallInt(_fieldKeyTimestamp)];

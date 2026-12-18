@@ -53,14 +53,14 @@ void _emitFromCbor(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
   buf.writeln();
 
   buf.writeln('    return ${h.wrapperName}._withUnknown(');
-  buf.writeln('      id: decodeDartValue<${model.idFieldType}>(payload.id),');
+  buf.writeln('      id: (${model.idDecoderExpr})(payload.id),');
 
   for (final field in model.fields) {
     final idx = field.index;
     switch (field.kind) {
       case CrdtFieldKind.lww:
         buf.writeln(
-          '      ${field.name}: decodeLwwField<${field.dartType}>(payload.fields[$idx]!),',
+          '      ${field.name}: decodeLwwField<${field.dartType}>(payload.fields[$idx]!, ${field.decoderExpr}),',
         );
       case CrdtFieldKind.pnCounter:
         buf.writeln(
@@ -68,12 +68,14 @@ void _emitFromCbor(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
         );
       case CrdtFieldKind.orSet:
         buf.writeln(
-          '      ${field.name}: decodeOrSetField<${field.elementType}>(payload.fields[$idx]!),',
+          '      ${field.name}: decodeOrSetField<${field.elementType}>(payload.fields[$idx]!, ${field.decoderExpr}),',
         );
     }
   }
 
-  buf.writeln('      deleted: decodeLwwField<bool>(payload.fields[-1]!),');
+  buf.writeln(
+    '      deleted: decodeLwwField<bool>(payload.fields[-1]!, decodeBool),',
+  );
   buf.writeln('      unknownFields: unknownFields,');
   buf.writeln('    );');
   buf.writeln('  }');
