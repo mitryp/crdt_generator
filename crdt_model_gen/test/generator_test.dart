@@ -223,6 +223,113 @@ class Bad {
       );
     });
 
+    test(
+      'model with only LWW fields emits no PnCounter/OrSet proxy helpers',
+      () async {
+        final result = await generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Item {
+  @crdtId
+  final String id;
+
+  @lww
+  final String name;
+
+  Item({required this.id, required this.name});
+}
+''');
+
+        expect(result, isNot(contains('_PnCounterProxy')));
+        expect(result, isNot(contains('_OrSetProxy')));
+      },
+    );
+
+    test(
+      'model with only a PnCounter field does not emit _OrSetProxy',
+      () async {
+        final result = await generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Counter {
+  @crdtId
+  final String id;
+
+  @pnCounter
+  final int count;
+
+  Counter({required this.id, required this.count});
+}
+''');
+
+        expect(result, contains('class _PnCounterProxy'));
+        expect(result, isNot(contains('_OrSetProxy')));
+      },
+    );
+
+    test(
+      'model with only an OrSet field does not emit _PnCounterProxy',
+      () async {
+        final result = await generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class TaggedItem {
+  @crdtId
+  final String id;
+
+  @orSet
+  final Set<String> tags;
+
+  TaggedItem({required this.id, required this.tags});
+}
+''');
+
+        expect(result, contains('class _OrSetProxy'));
+        expect(result, isNot(contains('_PnCounterProxy')));
+      },
+    );
+
+    test(
+      'lastUpdatedAt considers PnCounter and OrSet fields',
+      () async {
+        final result = await generate('''
+import 'package:crdt_model/crdt_model.dart';
+part 'input.crdt.dart';
+
+@crdtModel
+class Item {
+  @crdtId
+  final String id;
+
+  @lww
+  final String name;
+
+  @pnCounter
+  final int count;
+
+  @orSet
+  final Set<String> tags;
+
+  Item({
+    required this.id,
+    required this.name,
+    required this.count,
+    required this.tags,
+  });
+}
+''');
+
+        expect(result, contains('_count.updatedAt'));
+        expect(result, contains('_tags.lastChangedAt'));
+      },
+    );
+
     test('error: abstract class', () async {
       expect(
         () => generate('''
