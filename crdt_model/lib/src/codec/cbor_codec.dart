@@ -171,12 +171,31 @@ DecodedPayload decodePayload(Uint8List bytes) {
   );
 }
 
-/// Decodes an LWW field from a CBOR map.
+/// Decodes an LWW field from a CBOR map, or from its absence.
 ///
 /// [decodeValue] decodes the stored value. The generator always builds one
 /// from the field's static type, so that collection-typed fields
 /// (`List<String>`, `Map<String, int>`, …) decode correctly.
-LwwField<T> decodeLwwField<T>(CborValue cbor, ValueDecoder<T> decodeValue) {
+///
+/// [cbor] is `null` when the field's index is missing from the payload
+/// (written before the field existed). The field then takes [absent]()
+/// at [HlcTimestamp.zero], so any real write wins on merge. Without
+/// [absent], a nullable `T` decodes to `null` and a non-nullable `T` throws
+/// a [FormatException] naming [context].
+LwwField<T> decodeLwwField<T>(
+  CborValue? cbor,
+  ValueDecoder<T> decodeValue, {
+  T Function()? absent,
+  String context = 'an LWW field',
+}) {
+  if (cbor == null) {
+    final value = switch (absent) {
+      final fallback? => fallback(),
+      null when null is T => null as T,
+      null => missingField(context),
+    };
+    return LwwField<T>(value, HlcTimestamp.zero);
+  }
   final map = switch (cbor) {
     CborMap m => m,
     final v => unexpectedCbor('map', 'an LWW field', v),
@@ -190,8 +209,14 @@ LwwField<T> decodeLwwField<T>(CborValue cbor, ValueDecoder<T> decodeValue) {
   return LwwField(decodeValue(raw), decodeTimestamp(tsRaw));
 }
 
-/// Decodes a PnCounter field from a CBOR map.
-PnCounterField decodePnCounterField(CborValue cborVal) {
+/// Decodes a PnCounter field from a CBOR map, or from its absence.
+///
+/// [cborVal] is `null` when the field's index is missing from the payload
+/// (written before this field existed), which decodes as an empty counter
+/// (value `0`, no per-node increments/decrements) — the merge identity, so
+/// it never outweighs a real write.
+PnCounterField decodePnCounterField(CborValue? cborVal) {
+  if (cborVal == null) return const PnCounterField();
   final map = switch (cborVal) {
     CborMap m => m,
     final v => unexpectedCbor('map', 'a PnCounter field', v),
@@ -229,15 +254,20 @@ PnCounterField decodePnCounterField(CborValue cborVal) {
   );
 }
 
-/// Decodes an OR-Set field from a CBOR map.
+/// Decodes an OR-Set field from a CBOR map, or from its absence.
 ///
 /// [decodeElement] decodes each set element. The generator always builds one
 /// from the field's static element type, so that collection-typed elements
 /// decode correctly.
+///
+/// [cborVal] is `null` when the field's index is missing from the payload
+/// (written before this field existed), which decodes as an empty set with
+/// no tombstones — the merge identity, so it never outweighs a real write.
 OrSetField<T> decodeOrSetField<T>(
-  CborValue cborVal,
+  CborValue? cborVal,
   ValueDecoder<T> decodeElement,
 ) {
+  if (cborVal == null) return OrSetField<T>();
   final map = switch (cborVal) {
     CborMap m => m,
     final v => unexpectedCbor('map', 'an OR-set field', v),

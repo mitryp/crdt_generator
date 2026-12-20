@@ -20,7 +20,13 @@ bool isIgnored(FieldElement field) => _crdtIgnoreChecker.hasAnnotationOf(field);
 bool isIdField(FieldElement field) => _crdtIdChecker.hasAnnotationOf(field);
 
 /// Determines the CRDT kind and parses a field into a [FieldDescriptor].
-FieldDescriptor parseField(FieldElement field, int defaultIndex) {
+///
+/// [owner] is the class declaring [field], searched for a constructor default.
+FieldDescriptor parseField(
+  FieldElement field,
+  int defaultIndex,
+  ClassElement owner,
+) {
   final type = field.type;
   final isNullable = type.nullabilitySuffix == NullabilitySuffix.question;
   final dartType = type.getDisplayString();
@@ -92,7 +98,31 @@ FieldDescriptor parseField(FieldElement field, int defaultIndex) {
     index: index,
     isNullable: isNullable,
     decoderExpr: decoderExpr,
+    absentExpr: _absentExpr(type, _constructorDefault(owner, field.name!)),
   );
+}
+
+/// The source of the default value that a constructor of [owner] declares for
+/// the parameter [name], or `null` if none does.
+String? _constructorDefault(ClassElement owner, String name) {
+  for (final constructor in owner.constructors) {
+    for (final param in constructor.formalParameters) {
+      if (param.name == name && param.defaultValueCode != null) {
+        return param.defaultValueCode;
+      }
+    }
+  }
+  return null;
+}
+
+/// The expression a missing `@lww` field takes when its payload predates
+/// the field. See [FieldDescriptor.absentExpr].
+String? _absentExpr(DartType type, String? defaultCode) {
+  if (defaultCode != null) return defaultCode;
+  if (type.nullabilitySuffix == NullabilitySuffix.question) return null;
+  if (type.isDartCoreList) return '[]';
+  if (type.isDartCoreSet || type.isDartCoreMap) return '{}';
+  return null;
 }
 
 int? _readIndex(TypeChecker checker, FieldElement field) {

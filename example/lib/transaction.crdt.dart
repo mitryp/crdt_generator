@@ -123,11 +123,24 @@ class $CrdtTransaction implements CrdtRecord {
 
     return $CrdtTransaction._withUnknown(
       id: (decodeString)(payload.id),
-      amount: decodeLwwField<double>(payload.fields[0]!, decodeDouble),
-      category: decodeLwwField<String>(payload.fields[1]!, decodeString),
-      splitCount: decodePnCounterField(payload.fields[2]!),
-      tags: decodeOrSetField<String>(payload.fields[3]!, decodeString),
-      deleted: decodeLwwField<bool>(payload.fields[-1]!, decodeBool),
+      amount: decodeLwwField<double>(
+        payload.fields[0],
+        decodeDouble,
+        context: 'Transaction.amount',
+      ),
+      category: decodeLwwField<String>(
+        payload.fields[1],
+        decodeString,
+        context: 'Transaction.category',
+      ),
+      splitCount: decodePnCounterField(payload.fields[2]),
+      tags: decodeOrSetField<String>(payload.fields[3], decodeString),
+      deleted: decodeLwwField<bool>(
+        payload.fields[-1],
+        decodeBool,
+        absent: () => false,
+        context: 'Transaction.deleted',
+      ),
       unknownFields: unknownFields,
     );
   }

@@ -52,7 +52,7 @@ ModelDescriptor parseModel(ClassElement classElement) {
       continue;
     }
 
-    final descriptor = parseField(field, nextIndex);
+    final descriptor = parseField(field, nextIndex, classElement);
     if (descriptor.index == nextIndex) {
       nextIndex++;
     }

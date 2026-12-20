@@ -142,30 +142,44 @@ class $CrdtCollectionsDemo implements CrdtRecord {
     return $CrdtCollectionsDemo._withUnknown(
       id: (decodeString)(payload.id),
       tags: decodeLwwField<List<String>>(
-        payload.fields[0]!,
+        payload.fields[0],
         (v) => decodeList(v, decodeString),
+        absent: () => [],
+        context: 'CollectionsDemo.tags',
       ),
       counts: decodeLwwField<Map<String, int>>(
-        payload.fields[1]!,
+        payload.fields[1],
         (v) => decodeMap(v, decodeInt),
+        absent: () => {},
+        context: 'CollectionsDemo.counts',
       ),
       maybeTags: decodeLwwField<List<String>?>(
-        payload.fields[2]!,
+        payload.fields[2],
         (v) => decodeNullable(v, (v) => decodeList(v, decodeString)),
+        context: 'CollectionsDemo.maybeTags',
       ),
       matrix: decodeLwwField<List<List<int>>>(
-        payload.fields[3]!,
+        payload.fields[3],
         (v) => decodeList(v, (v) => decodeList(v, decodeInt)),
+        absent: () => [],
+        context: 'CollectionsDemo.matrix',
       ),
       reminderAt: decodeLwwField<DateTime?>(
-        payload.fields[4]!,
+        payload.fields[4],
         (v) => decodeNullable(v, decodeDateTimeValue),
+        context: 'CollectionsDemo.reminderAt',
       ),
       snooze: decodeLwwField<Duration?>(
-        payload.fields[5]!,
+        payload.fields[5],
         (v) => decodeNullable(v, decodeDurationValue),
+        context: 'CollectionsDemo.snooze',
       ),
-      deleted: decodeLwwField<bool>(payload.fields[-1]!, decodeBool),
+      deleted: decodeLwwField<bool>(
+        payload.fields[-1],
+        decodeBool,
+        absent: () => false,
+        context: 'CollectionsDemo.deleted',
+      ),
       unknownFields: unknownFields,
     );
   }

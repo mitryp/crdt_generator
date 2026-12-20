@@ -60,30 +60,33 @@ class Model {
         expect(
           normalized,
           contains(
-            'decodeLwwField<List<String>>( payload.fields[0]!, (v) => decodeList(v, decodeString), )',
+            "decodeLwwField<List<String>>( payload.fields[0], (v) => decodeList(v, decodeString), absent: () => [], context: 'Model.tags', )",
           ),
         );
         // Map<String, int>
         expect(
           normalized,
           contains(
-            'decodeLwwField<Map<String, int>>( payload.fields[1]!, (v) => decodeMap(v, decodeInt), )',
+            "decodeLwwField<Map<String, int>>( payload.fields[1], (v) => decodeMap(v, decodeInt), absent: () => {}, context: 'Model.counts', )",
           ),
         );
         // List<String>? (nullable)
         expect(
           normalized,
           contains(
-            'decodeLwwField<List<String>?>( payload.fields[2]!, (v) => decodeNullable(v, (v) => decodeList(v, decodeString)), )',
+            "decodeLwwField<List<String>?>( payload.fields[2], (v) => decodeNullable(v, (v) => decodeList(v, decodeString)), context: 'Model.maybeTags', )",
           ),
         );
         // List<List<int>> (nested)
         expect(
           normalized,
           contains(
-            'decodeLwwField<List<List<int>>>( payload.fields[3]!, (v) => decodeList(v, (v) => decodeList(v, decodeInt)), )',
+            "decodeLwwField<List<List<int>>>( payload.fields[3], (v) => decodeList(v, (v) => decodeList(v, decodeInt)), absent: () => [], context: 'Model.matrix', )",
           ),
         );
+
+        // No `!`: a missing index decodes as absent instead of crashing.
+        expect(normalized, isNot(contains('payload.fields[0]!')));
       },
     );
 
@@ -106,7 +109,7 @@ class Model {
 
       expect(
         result,
-        contains('decodeOrSetField<String>(payload.fields[0]!, decodeString)'),
+        contains('decodeOrSetField<String>(payload.fields[0], decodeString)'),
       );
     });
 
