@@ -21,6 +21,12 @@ class FieldDescriptor {
   /// static type once CBOR has erased it.
   final String? decoderExpr;
 
+  /// Source expression for the value a missing `@lww` field decodes to when
+  /// its payload predates the field: the constructor default, or `[]`/`{}`
+  /// for a non-nullable collection. `null` means the decoder falls back to
+  /// `null` (nullable) or throws (non-nullable scalar).
+  final String? absentExpr;
+
   const FieldDescriptor({
     required this.name,
     required this.dartType,
@@ -29,6 +35,7 @@ class FieldDescriptor {
     required this.isNullable,
     this.elementType,
     this.decoderExpr,
+    this.absentExpr,
   });
 
   @override

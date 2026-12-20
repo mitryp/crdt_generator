@@ -6,7 +6,8 @@ String emitCodec(ModelDescriptor model) {
   final h = EmitHelper(model);
   final buf = StringBuffer();
 
-  // Schema hash constant (CRC of field index→type pairs)
+  // Informational only: fromCbor never compares it, so payloads from an
+  // older schema are still accepted.
   final hashInput = model.fields
       .map((f) => '${f.index}:${f.dartType}:${f.kind.name}')
       .join(',');
@@ -60,26 +61,31 @@ void _emitFromCbor(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
     switch (field.kind) {
       case CrdtFieldKind.lww:
         buf.writeln(
-          '      ${field.name}: decodeLwwField<${field.dartType}>(payload.fields[$idx]!, ${field.decoderExpr}),',
+          '      ${field.name}: decodeLwwField<${field.dartType}>(payload.fields[$idx], ${field.decoderExpr}, ${_absentArg(field.absentExpr)}context: \'${model.className}.${field.name}\'),',
         );
       case CrdtFieldKind.pnCounter:
         buf.writeln(
-          '      ${field.name}: decodePnCounterField(payload.fields[$idx]!),',
+          '      ${field.name}: decodePnCounterField(payload.fields[$idx]),',
         );
       case CrdtFieldKind.orSet:
         buf.writeln(
-          '      ${field.name}: decodeOrSetField<${field.elementType}>(payload.fields[$idx]!, ${field.decoderExpr}),',
+          '      ${field.name}: decodeOrSetField<${field.elementType}>(payload.fields[$idx], ${field.decoderExpr}),',
         );
     }
   }
 
   buf.writeln(
-    '      deleted: decodeLwwField<bool>(payload.fields[-1]!, decodeBool),',
+    "      deleted: decodeLwwField<bool>(payload.fields[-1], decodeBool, absent: () => false, context: '${model.className}.deleted'),",
   );
   buf.writeln('      unknownFields: unknownFields,');
   buf.writeln('    );');
   buf.writeln('  }');
 }
+
+/// The `absent:` named argument for a missing LWW field, or empty if the
+/// decoder's own fallback applies.
+String _absentArg(String? absentExpr) =>
+    absentExpr == null ? '' : 'absent: () => $absentExpr, ';
 
 /// Simple CRC32 for schema hashing.
 int _crc32(String input) {
