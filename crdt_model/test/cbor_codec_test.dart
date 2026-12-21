@@ -122,7 +122,7 @@ void main() {
       );
 
       expect(decoded.value, {'y'});
-      expect(decoded.tombstones, contains(ts1));
+      expect(decoded.tombstones['x'], contains(ts1));
 
       // Prove the tombstone round-tripped by merging with a stale replica
       // that still thinks 'x' is present: it must not resurrect.

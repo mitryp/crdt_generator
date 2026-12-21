@@ -34,7 +34,7 @@ void _emitDebugDump(StringBuffer buf, ModelDescriptor model, EmitHelper h) {
         );
       case CrdtFieldKind.orSet:
         buf.writeln(
-          "    sb.writeln('  ${field.name}: \$${field.name} (\${$storage.tombstones.length} tombstoned)');",
+          "    sb.writeln('  ${field.name}: \$${field.name} (\${$storage.tombstoneCount} tombstoned)');",
         );
     }
   }

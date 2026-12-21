@@ -19,7 +19,8 @@ const _keyFields = 3;
 /// Per-field sub-keys.
 const _fieldKeyValue = 0;
 const _fieldKeyTimestamp = 1;
-const _fieldKeyTombstones = 2; // OrSet only; absent means no tombstones
+const _fieldKeyFlatTombstones = 2; // OrSet, old format: decode only
+const _fieldKeyTombstones = 3; // OrSet: element -> tombstoned tokens
 
 /// Encodes a CRDT record to CBOR bytes.
 ///
@@ -101,9 +102,12 @@ CborValue _encodeOrSetField<T>(OrSetField<T> field) => CborMap({
         value.map(encodeTimestamp).toList(),
       ),
   }),
-  CborSmallInt(_fieldKeyTombstones): CborList(
-    field.tombstones.map(encodeTimestamp).toList(),
-  ),
+  CborSmallInt(_fieldKeyTombstones): CborMap({
+    for (final MapEntry(:key, :value) in field.tombstones.entries)
+      encodeDartValue(key as Object?): CborList(
+        value.map(encodeTimestamp).toList(),
+      ),
+  }),
   if (field.updatedAt != null)
     CborSmallInt(_fieldKeyTimestamp): encodeTimestamp(field.updatedAt!),
 });
@@ -263,6 +267,10 @@ PnCounterField decodePnCounterField(CborValue? cborVal) {
 /// [cborVal] is `null` when the field's index is missing from the payload
 /// (written before this field existed), which decodes as an empty set with
 /// no tombstones — the merge identity, so it never outweighs a real write.
+///
+/// Old payloads carry a flat tombstone list instead of per-element tombstones.
+/// Each flat token is applied to every element that carries it, which keeps
+/// the old meaning of that list.
 OrSetField<T> decodeOrSetField<T>(
   CborValue? cborVal,
   ValueDecoder<T> decodeElement,
@@ -285,11 +293,23 @@ OrSetField<T> decodeOrSetField<T>(
       },
   };
 
-  // Absent on the old wire format, which didn't track tombstones.
   final tombstones = switch (map[CborSmallInt(_fieldKeyTombstones)]) {
-    null => const <HlcTimestamp>{},
-    CborList v => v.map(decodeTimestamp).toSet(),
-    final v => unexpectedCbor('array', 'OR-set tombstones', v),
+    CborMap m => <T, Set<HlcTimestamp>>{
+      for (final MapEntry(:key, :value) in m.entries)
+        decodeElement(key): switch (value) {
+          CborList tokens => tokens.map(decodeTimestamp).toSet(),
+          final v => unexpectedCbor('array', 'OR-set element tombstones', v),
+        },
+    },
+    null => switch (map[CborSmallInt(_fieldKeyFlatTombstones)]) {
+      null => <T, Set<HlcTimestamp>>{},
+      CborList v => _applyFlatTombstones(
+        elements,
+        v.map(decodeTimestamp).toSet(),
+      ),
+      final v => unexpectedCbor('array', 'OR-set tombstones', v),
+    },
+    final v => unexpectedCbor('map', 'OR-set tombstones', v),
   };
 
   // Absent on the old wire format, which didn't track this either.
@@ -298,3 +318,13 @@ OrSetField<T> decodeOrSetField<T>(
 
   return OrSetField(elements, tombstones, updatedAt);
 }
+
+/// Assigns each flat tombstone [flat] to the elements whose tokens contain it.
+Map<T, Set<HlcTimestamp>> _applyFlatTombstones<T>(
+  Map<T, Set<HlcTimestamp>> elements,
+  Set<HlcTimestamp> flat,
+) => {
+  for (final e in elements.entries)
+    if (e.value.intersection(flat).isNotEmpty)
+      e.key: e.value.intersection(flat),
+};

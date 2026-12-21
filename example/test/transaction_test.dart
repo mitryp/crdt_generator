@@ -30,4 +30,30 @@ void main() {
     expect(afterRemove, isNot(afterAdd));
     expect(afterRemove, record.tagsField.updatedAt);
   });
+
+  test('removing one element of an addAll does not drop its siblings', () {
+    var now = 1000;
+    final ctx = CrdtContext(
+      nodeId: 'node-a',
+      clock: Hlc('node-a', nowUs: () => now),
+    );
+
+    var record = $CrdtTransactionFactory.create(
+      ctx,
+      id: 't1',
+      amount: 10,
+      category: 'food',
+    );
+
+    now = 2000;
+    record = ctx.mutateTransaction(
+      record,
+      (m) => m.tags.addAll({'Dave', 'Erin'}),
+    );
+
+    now = 3000;
+    record = ctx.mutateTransaction(record, (m) => m.tags.remove('Erin'));
+
+    expect(record.tags, {'Dave'});
+  });
 }
