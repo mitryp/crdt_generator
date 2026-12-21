@@ -166,7 +166,7 @@ class $CrdtTransaction implements CrdtRecord {
     sb.writeln(
       '  splitCount: $splitCount (inc: ${_splitCount.increments}, dec: ${_splitCount.decrements})',
     );
-    sb.writeln('  tags: $tags (${_tags.tombstones.length} tombstoned)');
+    sb.writeln('  tags: $tags (${_tags.tombstoneCount} tombstoned)');
     sb.writeln('}');
     return sb.toString();
   }

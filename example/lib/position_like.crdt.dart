@@ -201,7 +201,7 @@ class $CrdtPositionLike implements CrdtRecord {
     sb.writeln(
       '  assignments: $assignments (inc: ${_assignments.increments}, dec: ${_assignments.decrements})',
     );
-    sb.writeln('  tags: $tags (${_tags.tombstones.length} tombstoned)');
+    sb.writeln('  tags: $tags (${_tags.tombstoneCount} tombstoned)');
     sb.writeln('  icon: $icon (${_icon.updatedAt})');
     sb.writeln('  colour: $colour (${_colour.updatedAt})');
     sb.writeln('  notes: $notes (${_notes.updatedAt})');

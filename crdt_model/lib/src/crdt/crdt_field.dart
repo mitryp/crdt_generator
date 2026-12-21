@@ -160,6 +160,11 @@ class PnCounterField extends CrdtField<int> {
 /// only the tokens observed at removal time, so a concurrent add (a token
 /// the remover never saw) survives a later merge.
 ///
+/// Tokens are per element, not per mutation: one mutation can add several
+/// elements under the same token, so tombstones are scoped to the element
+/// they were observed on. Killing a token for one element never affects a
+/// sibling that shares it.
+///
 /// Tombstoned tokens are kept forever rather than being pruned from
 /// [elements]: that's what lets a merge with a replica that is still
 /// unaware of the removal recognize the token and keep it dead. A real
@@ -171,9 +176,9 @@ class OrSetField<T> extends CrdtField<Set<T>> {
   /// ones that have since been tombstoned.
   final Map<T, Set<HlcTimestamp>> elements;
 
-  /// Add-tokens that have been removed. An element is present iff it has
-  /// at least one token that is not in this set.
-  final Set<HlcTimestamp> tombstones;
+  /// Per element, the add-tokens removed for that element. An element is
+  /// present iff it has at least one token not in its own entry here.
+  final Map<T, Set<HlcTimestamp>> tombstones;
 
   /// Timestamp of the last add/remove, or `null` if never mutated.
   ///
@@ -191,8 +196,15 @@ class OrSetField<T> extends CrdtField<Set<T>> {
   @override
   Set<T> get value => {
     for (final entry in elements.entries)
-      if (entry.value.any((t) => !tombstones.contains(t))) entry.key,
+      if (entry.value.any((t) => !_isTombstoned(entry.key, t))) entry.key,
   };
+
+  /// Total number of tombstoned tokens across all elements.
+  int get tombstoneCount =>
+      tombstones.values.fold(0, (count, tokens) => count + tokens.length);
+
+  bool _isTombstoned(T element, HlcTimestamp token) =>
+      tombstones[element]?.contains(token) ?? false;
 
   OrSetField<T> add(T element, HlcTimestamp token) {
     final newElements = Map<T, Set<HlcTimestamp>>.of(elements);
@@ -202,15 +214,18 @@ class OrSetField<T> extends CrdtField<Set<T>> {
     return OrSetField(newElements, tombstones, token);
   }
 
-  /// Tombstones every add-token currently observed for [element]. A
-  /// concurrent add this replica hasn't seen yet is unaffected and will
-  /// win once merged in.
+  /// Tombstones every add-token currently observed for [element], under
+  /// [element] only. A concurrent add this replica hasn't seen yet is
+  /// unaffected and will win once merged in.
   OrSetField<T> remove(T element, [HlcTimestamp? ts]) {
     final observed = elements[element];
     final newTombstones =
         (observed == null || observed.isEmpty)
             ? tombstones
-            : {...tombstones, ...observed};
+            : {
+              ...tombstones,
+              element: {...?tombstones[element], ...observed},
+            };
     return OrSetField(elements, newTombstones, ts ?? updatedAt);
   }
 
@@ -227,10 +242,28 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       }
     }
 
-    return OrSetField(merged, {
-      ...tombstones,
-      ...other.tombstones,
-    }, _laterOf(updatedAt, other.updatedAt));
+    return OrSetField(
+      merged,
+      _unionPerElement(tombstones, other.tombstones),
+      _laterOf(updatedAt, other.updatedAt),
+    );
+  }
+
+  static Map<T, Set<HlcTimestamp>> _unionPerElement<T>(
+    Map<T, Set<HlcTimestamp>> a,
+    Map<T, Set<HlcTimestamp>> b,
+  ) {
+    final result = {
+      for (final e in a.entries) e.key: {...e.value},
+    };
+    for (final e in b.entries) {
+      result.update(
+        e.key,
+        (tokens) => tokens..addAll(e.value),
+        ifAbsent: () => {...e.value},
+      );
+    }
+    return result;
   }
 
   /// The latest add or remove timestamp observed by this field, or `null`
@@ -245,8 +278,10 @@ class OrSetField<T> extends CrdtField<Set<T>> {
         if (latest == null || t > latest) latest = t;
       }
     }
-    for (final t in tombstones) {
-      if (latest == null || t > latest) latest = t;
+    for (final tokens in tombstones.values) {
+      for (final t in tokens) {
+        if (latest == null || t > latest) latest = t;
+      }
     }
     return latest;
   }
@@ -256,19 +291,22 @@ class OrSetField<T> extends CrdtField<Set<T>> {
       identical(this, other) ||
       other is OrSetField<T> &&
           _elementsEqual(elements, other.elements) &&
-          _tokensEqual(tombstones, other.tombstones) &&
+          _elementsEqual(tombstones, other.tombstones) &&
           updatedAt == other.updatedAt;
 
   @override
   int get hashCode => Object.hash(
-    Object.hashAllUnordered(
-      elements.entries.map(
-        (e) => Object.hash(e.key, Object.hashAllUnordered(e.value)),
-      ),
-    ),
-    Object.hashAllUnordered(tombstones),
+    _tokenMapHash(elements),
+    _tokenMapHash(tombstones),
     updatedAt,
   );
+
+  static int _tokenMapHash<T>(Map<T, Set<HlcTimestamp>> m) =>
+      Object.hashAllUnordered(
+        m.entries.map(
+          (e) => Object.hash(e.key, Object.hashAllUnordered(e.value)),
+        ),
+      );
 
   static bool _elementsEqual<T>(
     Map<T, Set<HlcTimestamp>> a,
@@ -282,9 +320,6 @@ class OrSetField<T> extends CrdtField<Set<T>> {
     }
     return true;
   }
-
-  static bool _tokensEqual(Set<HlcTimestamp> a, Set<HlcTimestamp> b) =>
-      a.length == b.length && a.containsAll(b);
 
   @override
   String toString() => 'OrSetField($value)';
